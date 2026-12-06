@@ -1,0 +1,470 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b0b0c">
+<title>E36 Scanner</title>
+<style>
+  :root { --bg:#0b0b0c; --card:#1c1c1e; --line:#333; --txt:#eee; --dim:#9a9a9f; --acc:#1e90ff; --red:#e5484d; --ok:#30a46c; --warn:#f5a524; }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html, body { margin:0; background:var(--bg); color:var(--txt); font-family:system-ui, -apple-system, sans-serif; }
+  body { padding-bottom:calc(64px + env(safe-area-inset-bottom)); }
+  .top { display:flex; align-items:center; gap:10px; padding:12px 16px; border-bottom:1px solid var(--line); position:sticky; top:0; background:var(--bg); z-index:5; }
+  .top h1 { font-size:18px; margin:0; margin-right:auto; }
+  .dot { width:10px; height:10px; border-radius:50%; background:var(--red); }
+  .dot.on { background:var(--ok); } .dot.sim { background:var(--warn); }
+  #connTxt { font-size:13px; color:var(--dim); }
+  main { padding:14px; max-width:900px; margin:0 auto; }
+  .tab { display:none; } .tab.active { display:block; }
+  nav { position:fixed; left:0; right:0; bottom:0; display:flex; background:#151517; border-top:1px solid var(--line); padding-bottom:env(safe-area-inset-bottom); z-index:10; }
+  nav button { flex:1; background:none; border:0; color:var(--dim); padding:8px 0 10px; font-size:11px; display:flex; flex-direction:column; align-items:center; gap:2px; font:inherit; font-size:11px; }
+  nav button span { font-size:20px; } nav button.active { color:var(--acc); }
+  .btn { font:inherit; background:#2c2c2e; color:var(--txt); border:1px solid var(--line); border-radius:10px; padding:10px 14px; font-size:15px; cursor:pointer; }
+  .btn.pri { background:var(--acc); border-color:var(--acc); color:#fff; font-weight:600; }
+  .btn.danger { background:#3a1517; border-color:var(--red); color:#ffb4b6; }
+  .btn:disabled { opacity:.35; }
+  .bar { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:12px; align-items:center; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:14px; margin-bottom:14px; }
+  .card h2 { font-size:16px; margin:0 0 10px; }
+  .hint { color:var(--dim); font-size:13px; line-height:1.5; }
+  .warnbox { border:1px solid var(--warn); background:#2a2110; color:#ffd89a; border-radius:10px; padding:10px 12px; font-size:13px; line-height:1.5; margin-bottom:12px; }
+  .err { color:var(--red); }
+  .grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(160px, 1fr)); gap:10px; }
+  .g { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:10px 12px; }
+  .g .n { color:var(--dim); font-size:12px; }
+  .g .v { font-size:26px; font-weight:700; font-variant-numeric:tabular-nums; }
+  .g .u { color:var(--dim); font-size:13px; margin-left:4px; }
+  .g .r { font-size:11px; margin-top:2px; }
+  .g.bad { border-color:var(--red); } .g.bad .r { color:var(--red); }
+  .g.good .r { color:var(--ok); }
+  .g canvas { width:100%; height:34px; display:block; margin-top:6px; }
+  pre, .mono { font-family:ui-monospace, monospace; font-size:12px; }
+  pre { background:#000; border:1px solid var(--line); border-radius:8px; padding:10px; white-space:pre-wrap; word-break:break-all; max-height:320px; overflow:auto; margin:0; }
+  input[type=text], select { font:inherit; background:#000; color:var(--txt); border:1px solid var(--line); border-radius:8px; padding:9px; font-size:15px; }
+  label.chk { display:flex; gap:8px; align-items:center; font-size:14px; }
+  .file { display:flex; gap:8px; align-items:center; padding:10px 0; border-bottom:1px solid var(--line); }
+  .file:last-child { border-bottom:0; } .file .name { margin-right:auto; word-break:break-all; }
+  .rec { color:var(--red); font-weight:700; }
+</style>
+</head>
+<body>
+<div class="top">
+  <h1>E36 Scanner · M44 / M5.2</h1>
+  <span id="connTxt">desconectado</span><div class="dot" id="dot"></div>
+</div>
+
+<main>
+<!-- ================= CONECTAR ================= -->
+<section class="tab active" id="tab-conn">
+  <div class="card">
+    <h2>1. Conectar el cable KKL</h2>
+    <p class="hint">Conecta el cable KKL (FTDI) a la tablet con el adaptador OTG, y el otro extremo al OBD2 del carro con el <b>switch en contacto</b>. <b>Pon el gauge en "Restart to WiFi" o desconéctalo</b>: los dos no pueden hablar con la DME al mismo tiempo.</p>
+    <div class="bar">
+      <button class="btn pri" id="btnUsb" onclick="connectUsb()">🔌 Conectar cable USB</button>
+      <button class="btn" onclick="connectSim()">🧪 Usar simulador</button>
+      <button class="btn" id="btnDisc" onclick="disconnect()" disabled>Desconectar</button>
+    </div>
+    <div id="usbSupport" class="hint"></div>
+  </div>
+  <div class="card">
+    <h2>2. Identificar la DME</h2>
+    <p class="hint">Primera prueba, solo lectura. Si responde, la comunicación funciona.</p>
+    <div class="bar"><button class="btn" onclick="identify()" data-need="conn">Identificar</button></div>
+    <pre id="identOut">—</pre>
+  </div>
+  <div class="card">
+    <h2>Registro de comunicación</h2>
+    <div class="bar"><label class="chk"><input type="checkbox" id="traceOn" checked> Mostrar bytes enviados y recibidos</label>
+      <button class="btn" onclick="$('trace').textContent=''">Limpiar</button></div>
+    <pre id="trace"></pre>
+  </div>
+</section>
+
+<!-- ================= EN VIVO ================= -->
+<section class="tab" id="tab-live">
+  <div class="bar">
+    <button class="btn pri" id="btnLive" onclick="toggleLive()" data-need="conn">▶ Iniciar</button>
+    <button class="btn" id="btnRec" onclick="toggleRec()" data-need="conn">⏺ Grabar</button>
+    <span id="liveInfo" class="hint"></span>
+  </div>
+  <div class="grid" id="gauges"></div>
+  <details class="card" style="margin-top:14px">
+    <summary>Bytes crudos (para verificar contra el gauge)</summary>
+    <p class="hint">Los factores de conversión vienen del archivo ME5.2_M44.json del Gauge.S. La primera vez, compara estos valores con los que muestra el gauge en ralentí para confirmar que coinciden.</p>
+    <pre id="rawLive">—</pre>
+  </details>
+</section>
+
+<!-- ================= CÓDIGOS ================= -->
+<section class="tab" id="tab-codes">
+  <div class="card">
+    <h2>Memoria de fallas</h2>
+    <div class="bar">
+      <button class="btn pri" onclick="readFaults()" data-need="conn">Leer códigos</button>
+      <button class="btn danger" onclick="clearFaults()" data-need="conn">Borrar códigos</button>
+    </div>
+    <div class="warnbox">⚠️ <b>Experimental:</b> los comandos de lectura (<span class="mono">04</span>) y borrado (<span class="mono">05</span>) de fallas son los estándar de DS2 para DMEs BMW, pero todavía no están confirmados en tu M5.2. Por ahora se muestra la respuesta en bytes; cuando la veamos con tu carro, agrego la traducción a códigos. Borrar también reinicia lo aprendido por la DME (mezcla y ralentí).</div>
+    <pre id="faultOut">—</pre>
+  </div>
+</section>
+
+<!-- ================= CONSOLA ================= -->
+<section class="tab" id="tab-console">
+  <div class="card">
+    <h2>Consola DS2</h2>
+    <p class="hint">Envía un comando a la DME (dirección 0x12). Escribe solo los bytes del comando en hexadecimal; la app agrega dirección, largo y checksum. Ej.: <span class="mono">00</span> (identificación), <span class="mono">0B 03</span> (datos en vivo).</p>
+    <div class="bar">
+      <input type="text" id="cmdIn" placeholder="00" style="flex:1; min-width:140px" autocapitalize="characters" autocomplete="off">
+      <button class="btn pri" onclick="sendConsole()" data-need="conn">Enviar</button>
+    </div>
+    <label class="chk"><input type="checkbox" id="unsafeOn"> Permitir comandos no verificados (pruebas de componentes, etc.)</label>
+    <p class="hint">Sin esta casilla solo se permiten comandos de lectura conocidos: <span class="mono">00</span>, <span class="mono">04</span>, <span class="mono">0B 03</span>. Usa los demás solo con el carro estacionado y sabiendo qué hacen.</p>
+    <pre id="consoleOut">—</pre>
+  </div>
+</section>
+
+<!-- ================= REGISTROS ================= -->
+<section class="tab" id="tab-logs">
+  <div class="card">
+    <h2>Grabaciones guardadas</h2>
+    <p class="hint">Se guardan en la tablet. Descárgalas como CSV para pasarlas a tu PC.</p>
+    <div id="logList"></div>
+  </div>
+</section>
+</main>
+
+<nav>
+  <button class="active" data-tab="conn"><span>🔌</span>Conectar</button>
+  <button data-tab="live"><span>📈</span>En vivo</button>
+  <button data-tab="codes"><span>⚠️</span>Códigos</button>
+  <button data-tab="console"><span>⌨️</span>Consola</button>
+  <button data-tab="logs"><span>💾</span>Registros</button>
+</nav>
+
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const hex = a => Array.from(a, b => b.toString(16).padStart(2, "0").toUpperCase()).join(" ");
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+/* =====================================================================
+   Parámetros del M5.2 (tomados de ME5.2_M44.json del Gauge.S)
+   offset = posición dentro de los datos de la respuesta a "0B 03"
+   ===================================================================== */
+const PARAMS = [
+  { id:"rpm",  name:"RPM",              unit:"rpm",    off:18, len:1, mul:40,        add:0,    dec:0, ok:[600, 6500] },
+  { id:"ect",  name:"Temp. refrigerante", unit:"°C",   off:23, len:1, mul:0.75,      add:-48,  dec:0, ok:[80, 100] },
+  { id:"bat",  name:"Voltaje",          unit:"V",      off:29, len:1, mul:0.09431,   add:0,    dec:1, ok:[12.0, 14.8] },
+  { id:"iat",  name:"Temp. admisión",   unit:"°C",     off:22, len:1, mul:0.75,      add:-48,  dec:0 },
+  { id:"maf",  name:"MAF",              unit:"kg/h",   off:0,  len:2, mul:0.25,      add:0,    dec:1 },
+  { id:"load", name:"Carga",            unit:"mg/str", off:21, len:1, mul:0.5,       add:0,    dec:0 },
+  { id:"tps",  name:"Acelerador (TPS)", unit:"%",      off:19, len:1, mul:0.5,       add:0,    dec:0 },
+  { id:"ign",  name:"Avance encendido", unit:"°",      off:20, len:1, mul:-0.75,     add:54,   dec:1 },
+  { id:"inj",  name:"Inyección",        unit:"ms",     off:4,  len:2, mul:0.024,     add:0,    dec:2, le:true },
+  { id:"iacv", name:"Válvula ralentí",  unit:"%",      off:2,  len:2, mul:0.0039062, add:-128, dec:1, le:true },
+  { id:"stft1",name:"Lambda int. 1",    unit:"",       off:6,  len:2, mul:0.000030518, add:0,  dec:3 },   // ~1.000 = sin corrección (por verificar)
+  { id:"stft2",name:"Lambda int. 2",    unit:"",       off:8,  len:2, mul:0.000030518, add:0,  dec:3 },
+  { id:"vss",  name:"Velocidad",        unit:"km/h",   off:26, len:1, mul:1.25,      add:0,    dec:0 },
+];
+function decode(p, d){
+  if (p.off + p.len > d.length) return null;
+  let raw = p.len === 1 ? d[p.off]
+          : p.le ? d[p.off] | (d[p.off+1] << 8) : (d[p.off] << 8) | d[p.off+1];
+  return raw * p.mul + p.add;
+}
+
+/* =====================================================================
+   Transporte 1: cable KKL con chip FTDI (FT232R) vía WebUSB
+   ===================================================================== */
+class FtdiTransport {
+  constructor(dev){ this.dev = dev; this.rx = []; this.reading = false; }
+  async ctrl(request, value, index = 0){
+    const r = await this.dev.controlTransferOut({ requestType:"vendor", recipient:"device", request, value, index });
+    if (r.status !== "ok") throw new Error("control " + request + " falló");
+  }
+  async open(){
+    await this.dev.open();
+    if (!this.dev.configuration) await this.dev.selectConfiguration(1);
+    await this.dev.claimInterface(0);
+    await this.ctrl(0, 0);          // reset
+    await this.ctrl(0, 1);          // limpiar RX
+    await this.ctrl(0, 2);          // limpiar TX
+    await this.ctrl(3, 0x4138);     // 9600 baud (3 MHz / 312.5)
+    await this.ctrl(4, 0x0208);     // 8 bits, paridad PAR (even), 1 stop → 8E1 (DS2)
+    await this.ctrl(2, 0);          // sin control de flujo
+    await this.ctrl(9, 2);          // latencia 2 ms
+    this.reading = true; this.loop();
+  }
+  async loop(){
+    while (this.reading) {
+      try {
+        const r = await this.dev.transferIn(1, 64);
+        const b = new Uint8Array(r.data.buffer);
+        for (let i = 0; i < b.length; i += 64)            // cada paquete de 64 trae 2 bytes de estado al inicio
+          for (let j = i + 2; j < Math.min(i + 64, b.length); j++) this.rx.push(b[j]);
+      } catch(e){ if (this.reading) { log("Error de lectura USB: " + e.message, "err"); this.reading = false; onLost(); } }
+    }
+  }
+  async write(bytes){ await this.dev.transferOut(2, new Uint8Array(bytes)); }
+  flush(){ this.rx.length = 0; }
+  async read(n, timeout){
+    const t0 = performance.now();
+    while (this.rx.length < n) {
+      if (performance.now() - t0 > timeout) return null;
+      await sleep(3);
+    }
+    return this.rx.splice(0, n);
+  }
+  async close(){ this.reading = false; try { await this.dev.close(); } catch {} }
+}
+
+/* =====================================================================
+   Transporte 2: simulador de una DME M5.2 (para probar sin carro)
+   ===================================================================== */
+class SimTransport {
+  constructor(){ this.rx = []; this.t0 = performance.now(); this.faults = [0x21, 0x07]; }
+  async open(){}
+  flush(){ this.rx.length = 0; }
+  async read(n, timeout){
+    const t0 = performance.now();
+    while (this.rx.length < n) { if (performance.now() - t0 > timeout) return null; await sleep(3); }
+    return this.rx.splice(0, n);
+  }
+  async close(){}
+  async write(bytes){
+    this.rx.push(...bytes);                      // eco de la K-Line (un solo cable)
+    await sleep(25);
+    const cmd = bytes.slice(2, -1);
+    let data;
+    if (cmd[0] === 0x00) data = [...new TextEncoder().encode("1430844SIM5.2")];
+    else if (cmd[0] === 0x0B && cmd[1] === 0x03) data = this.status();
+    else if (cmd[0] === 0x04) data = this.faults.length ? [this.faults.length, ...this.faults.flatMap(f => [f, 0x40, 0x01])] : [0];
+    else if (cmd[0] === 0x05) { this.faults = []; data = []; }
+    else { this.rx.push(...frame([0xA2])); return; }  // comando no soportado
+    this.rx.push(...frame([0xA0, ...data]));
+  }
+  status(){
+    const t = (performance.now() - this.t0) / 1000, d = new Array(32).fill(0);
+    const put = (id, v) => {
+      const p = PARAMS.find(x => x.id === id);
+      let raw = Math.round((v - p.add) / p.mul); raw = Math.max(0, Math.min(p.len === 1 ? 255 : 65535, raw));
+      if (p.len === 1) d[p.off] = raw;
+      else if (p.le) { d[p.off] = raw & 255; d[p.off+1] = raw >> 8; }
+      else { d[p.off] = raw >> 8; d[p.off+1] = raw & 255; }
+    };
+    const rev = Math.sin(t / 3) > 0.7 ? 2500 + 800 * Math.sin(t * 2) : 820 + 20 * Math.sin(t * 5);
+    put("rpm", rev); put("ect", Math.min(92, 40 + t * 2)); put("bat", 14.1 + 0.05 * Math.sin(t));
+    put("iat", 28); put("maf", rev / 80); put("load", 100 + rev / 40); put("tps", rev > 1000 ? 18 : 0);
+    put("ign", 12 + rev / 400); put("inj", 2.4 + rev / 3000); put("iacv", 31 + 2 * Math.sin(t)); put("vss", 0);
+    put("stft1", 1 + 0.03 * Math.sin(t * 1.3)); put("stft2", 1);
+    return d;
+  }
+}
+
+/* =====================================================================
+   Protocolo DS2:  [dirección][largo total][datos...][XOR de todo lo anterior]
+   Respuesta:      [0x12][largo][A0 = OK | A1 ocupado | A2 rechazado | FF error][datos...][XOR]
+   ===================================================================== */
+const DME = 0x12;
+function frame(payload, addr = DME){
+  const f = [addr, payload.length + 3, ...payload];
+  f.push(f.reduce((a, b) => a ^ b, 0));
+  return f;
+}
+const STATUS = { 0xA0:"OK", 0xA1:"ocupado", 0xA2:"comando rechazado", 0xB0:"parámetro incorrecto", 0xFF:"error" };
+
+let tx = null, busy = Promise.resolve();
+function ds2(payload, timeout = 1500){            // las peticiones se encolan para no mezclarse
+  const job = busy.then(() => ds2Now(payload, timeout));
+  busy = job.catch(() => {});
+  return job;
+}
+async function ds2Now(payload, timeout){
+  if (!tx) throw new Error("No hay conexión");
+  const out = frame(payload);
+  tx.flush();
+  trace("→ " + hex(out));
+  await tx.write(out);
+  const echo = await tx.read(out.length, 500);     // la K-Line devuelve lo que enviamos
+  if (!echo) throw new Error("No volvió el eco: ¿cable conectado al carro y switch en contacto?");
+  if (hex(echo) !== hex(out)) trace("  (eco distinto: " + hex(echo) + ")");
+  const head = await tx.read(2, timeout);
+  if (!head) throw new Error("La DME no respondió (tiempo agotado). ¿Está el gauge callado?");
+  const rest = await tx.read(head[1] - 2, 500);
+  if (!rest) throw new Error("Respuesta incompleta: " + hex(head));
+  const msg = [...head, ...rest];
+  trace("← " + hex(msg));
+  const x = msg.slice(0, -1).reduce((a, b) => a ^ b, 0);
+  if (x !== msg[msg.length - 1]) throw new Error("Checksum incorrecto en la respuesta");
+  const status = msg[2];
+  return { status, statusText: STATUS[status] || ("0x" + status.toString(16)), data: msg.slice(3, -1), raw: msg };
+}
+
+/* =====================================================================
+   Conexión
+   ===================================================================== */
+const hasUsb = "usb" in navigator;
+$("usbSupport").innerHTML = hasUsb ? "✔ Este navegador puede usar el cable USB."
+  : '<span class="err">✖ Este navegador no tiene WebUSB. Usa Google Chrome en la tablet (Android), abriendo esta página por https.</span>';
+if (!hasUsb) $("btnUsb").disabled = true;
+
+async function connectUsb(){
+  try {
+    const dev = await navigator.usb.requestDevice({ filters:[{ vendorId:0x0403 }] });   // 0x0403 = FTDI
+    const t = new FtdiTransport(dev); await t.open();
+    setConn(t, "cable " + (dev.productName || "FTDI"), "on");
+    identify();
+  } catch(e){ log("No se pudo conectar: " + e.message, "err"); }
+}
+async function connectSim(){ const t = new SimTransport(); await t.open(); setConn(t, "simulador", "sim"); identify(); }
+async function disconnect(){ stopLive(); if (tx) await tx.close(); setConn(null); }
+function onLost(){ stopLive(); setConn(null); }
+function setConn(t, label, cls){
+  tx = t;
+  $("dot").className = "dot " + (t ? cls : "");
+  $("connTxt").textContent = t ? label : "desconectado";
+  $("btnDisc").disabled = !t;
+  document.querySelectorAll("[data-need=conn]").forEach(b => b.disabled = !t);
+}
+setConn(null);
+if (hasUsb) navigator.usb.addEventListener("disconnect", () => { if (tx instanceof FtdiTransport) { log("Cable desconectado", "err"); onLost(); } });
+
+/* =====================================================================
+   Identificación
+   ===================================================================== */
+async function identify(){
+  $("identOut").textContent = "Consultando…";
+  try {
+    const r = await ds2([0x00]);
+    const ascii = String.fromCharCode(...r.data.map(b => b >= 32 && b < 127 ? b : 46));
+    $("identOut").textContent = `Estado: ${r.statusText}\nDatos: ${hex(r.data)}\nTexto: ${ascii}`;
+  } catch(e){ $("identOut").textContent = "✖ " + e.message; }
+}
+
+/* =====================================================================
+   Datos en vivo
+   ===================================================================== */
+const hist = {}; PARAMS.forEach(p => hist[p.id] = []);
+let live = false, rec = null, frames = 0, tStart = 0;
+$("gauges").innerHTML = PARAMS.map(p => `<div class="g" id="g-${p.id}"><div class="n">${p.name}</div>
+  <div><span class="v" id="v-${p.id}">--</span><span class="u">${p.unit}</span></div>
+  <div class="r" id="r-${p.id}">${p.ok ? `normal ${p.ok[0]}–${p.ok[1]}` : "&nbsp;"}</div><canvas id="c-${p.id}" width="200" height="34"></canvas></div>`).join("");
+
+function toggleLive(){ live ? stopLive() : startLive(); }
+function stopLive(){ live = false; $("btnLive").textContent = "▶ Iniciar"; if (rec) toggleRec(); }
+async function startLive(){
+  live = true; frames = 0; tStart = performance.now(); $("btnLive").textContent = "⏸ Pausar";
+  while (live && tx) {
+    try {
+      const r = await ds2([0x0B, 0x03]);
+      if (r.status !== 0xA0) { $("liveInfo").textContent = "DME: " + r.statusText; await sleep(300); continue; }
+      frames++; showLive(r.data);
+    } catch(e){ $("liveInfo").textContent = "✖ " + e.message; await sleep(800); }
+    await sleep(40);
+  }
+}
+function showLive(d){
+  const row = { t: ((performance.now() - tStart) / 1000).toFixed(2) };
+  for (const p of PARAMS) {
+    const v = decode(p, d); if (v === null) continue;
+    row[p.id] = v.toFixed(p.dec);
+    $("v-" + p.id).textContent = v.toFixed(p.dec);
+    const h = hist[p.id]; h.push(v); if (h.length > 120) h.shift();
+    if (p.ok) {
+      const bad = (p.id === "rpm" && v === 0) ? false : (v < p.ok[0] || v > p.ok[1]);
+      $("g-" + p.id).className = "g " + (bad ? "bad" : "good");
+    }
+    spark($("c-" + p.id), h);
+  }
+  const secs = (performance.now() - tStart) / 1000;
+  $("liveInfo").innerHTML = `${(frames / secs).toFixed(1)} lecturas/s` + (rec ? ` · <span class="rec">● grabando ${rec.rows.length}</span>` : "");
+  $("rawLive").textContent = `${d.length} bytes de datos:\n` + d.map((b, i) => `[${String(i).padStart(2)}] ${b.toString(16).padStart(2,"0").toUpperCase()}`).join("   ");
+  if (rec) rec.rows.push(row);
+}
+function spark(c, h){
+  const x = c.getContext("2d"), w = c.width, ht = c.height;
+  x.clearRect(0, 0, w, ht); if (h.length < 2) return;
+  const mn = Math.min(...h), mx = Math.max(...h), span = mx - mn || 1;
+  x.strokeStyle = "#1e90ff"; x.lineWidth = 2; x.beginPath();
+  h.forEach((v, i) => { const px = i / 119 * w, py = ht - 3 - (v - mn) / span * (ht - 6); i ? x.lineTo(px, py) : x.moveTo(px, py); });
+  x.stroke();
+}
+
+/* =====================================================================
+   Grabaciones (se guardan en la tablet)
+   ===================================================================== */
+function toggleRec(){
+  if (!rec) { if (!live) startLive(); rec = { start: new Date(), rows: [] }; $("btnRec").textContent = "⏹ Detener"; return; }
+  const r = rec; rec = null; $("btnRec").textContent = "⏺ Grabar";
+  if (!r.rows.length) return;
+  const cols = ["t", ...PARAMS.map(p => p.id)];
+  const csv = [["tiempo_s", ...PARAMS.map(p => `${p.name} (${p.unit})`)].join(","),
+               ...r.rows.map(row => cols.map(c => row[c] ?? "").join(","))].join("\n");
+  const name = "e36_" + r.start.toISOString().slice(0, 19).replace(/[:T]/g, "-") + ".csv";
+  const all = JSON.parse(localStorage.getItem("e36logs") || "{}"); all[name] = csv;
+  try { localStorage.setItem("e36logs", JSON.stringify(all)); log(`Grabación guardada: ${name} (${r.rows.length} filas)`); }
+  catch { downloadText(name, csv); log("Memoria llena: la grabación se descargó directamente.", "err"); }
+  listLogs();
+}
+function listLogs(){
+  const all = JSON.parse(localStorage.getItem("e36logs") || "{}"), names = Object.keys(all).sort().reverse();
+  $("logList").innerHTML = names.length ? names.map(n => `<div class="file"><span class="name">${n}</span>
+    <span class="hint">${all[n].split("\n").length - 1} filas</span>
+    <button class="btn" onclick="downloadLog('${n}')">Descargar</button>
+    <button class="btn" onclick="deleteLog('${n}')">✕</button></div>`).join("") : '<p class="hint">Todavía no hay grabaciones.</p>';
+}
+function downloadLog(n){ downloadText(n, JSON.parse(localStorage.getItem("e36logs"))[n]); }
+function deleteLog(n){ if (!confirm("¿Borrar " + n + "?")) return; const a = JSON.parse(localStorage.getItem("e36logs")); delete a[n]; localStorage.setItem("e36logs", JSON.stringify(a)); listLogs(); }
+function downloadText(name, text){
+  const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([text], { type:"text/csv" })); a.download = name; a.click();
+}
+listLogs();
+
+/* =====================================================================
+   Códigos de falla (experimental)
+   ===================================================================== */
+async function readFaults(){
+  $("faultOut").textContent = "Leyendo…";
+  try {
+    const r = await ds2([0x04], 3000);
+    $("faultOut").textContent = `Estado: ${r.statusText}\nDatos (${r.data.length} bytes): ${hex(r.data)}\n\n` +
+      (r.data.length <= 1 && r.data[0] === 0 ? "Parece que no hay códigos guardados." :
+       "Copia estos bytes y mándamelos para traducirlos a códigos.");
+  } catch(e){ $("faultOut").textContent = "✖ " + e.message; }
+}
+async function clearFaults(){
+  if (!confirm("¿Borrar la memoria de fallas de la DME?\n\nTambién reinicia lo aprendido (mezcla y ralentí). Hazlo con el motor apagado y el switch en contacto.")) return;
+  if (!confirm("¿Seguro? Esta acción no se puede deshacer.")) return;
+  try { const r = await ds2([0x05], 3000); $("faultOut").textContent = `Borrado → estado: ${r.statusText}\n${hex(r.raw)}\n\nVuelve a leer para confirmar.`; }
+  catch(e){ $("faultOut").textContent = "✖ " + e.message; }
+}
+
+/* =====================================================================
+   Consola
+   ===================================================================== */
+const SAFE = ["00", "04", "0B 03"];
+async function sendConsole(){
+  const txt = $("cmdIn").value.trim().toUpperCase().replace(/[^0-9A-F]/g, " ").replace(/\s+/g, " ").trim();
+  const bytes = txt.split(" ").filter(Boolean).map(h => parseInt(h, 16));
+  if (!bytes.length || bytes.some(b => isNaN(b) || b > 255)) { $("consoleOut").textContent = "Escribe bytes en hexadecimal, ej.: 0B 03"; return; }
+  const norm = hex(bytes);
+  if (!SAFE.includes(norm) && !$("unsafeOn").checked) { $("consoleOut").textContent = `"${norm}" no está en la lista de comandos seguros. Activa la casilla si sabes lo que hace.`; return; }
+  if (!SAFE.includes(norm) && !confirm(`Vas a enviar ${norm} a la DME. ¿Continuar?`)) return;
+  try { const r = await ds2(bytes, 3000); $("consoleOut").textContent = `→ ${hex(frame(bytes))}\n← ${hex(r.raw)}\nEstado: ${r.statusText}\nDatos: ${hex(r.data)}`; }
+  catch(e){ $("consoleOut").textContent = "✖ " + e.message; }
+}
+
+/* =====================================================================
+   Utilidades de interfaz
+   ===================================================================== */
+function trace(s){ if (!$("traceOn").checked) return; const t = $("trace"); t.textContent = (s + "\n" + t.textContent).slice(0, 6000); }
+function log(s, cls){ trace((cls === "err" ? "✖ " : "• ") + s); }
+document.querySelectorAll("nav button").forEach(b => b.onclick = () => {
+  document.querySelectorAll("nav button").forEach(x => x.classList.toggle("active", x === b));
+  document.querySelectorAll(".tab").forEach(t => t.classList.toggle("active", t.id === "tab-" + b.dataset.tab));
+  if (b.dataset.tab === "logs") listLogs();
+});
+</script>
+</body>
+</html>
