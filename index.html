@@ -54,7 +54,7 @@
 </head>
 <body>
 <div class="top">
-  <h1>E36 Scanner · M44 / M5.2 <small style="color:var(--dim);font-weight:400;font-size:12px">v12</small></h1>
+  <h1>E36 Scanner · M44 / M5.2 <small style="color:var(--dim);font-weight:400;font-size:12px">v13</small></h1>
   <span id="connTxt">desconectado</span><div class="dot" id="dot"></div>
 </div>
 
@@ -789,6 +789,29 @@ async function readFaults(){
 /* Otros módulos: solo identificación (00) y lectura de fallas (04). Nunca se envía 05 ni ningún otro comando. */
 const MODULES = [[0x56,"ABS / control de tracción"],[0x36,"ABS (versión antigua)"],[0xA4,"Airbag (SRS)"],[0x44,"Inmovilizador (EWS)"],[0x80,"Tablero de instrumentos"],
   [0x32,"Transmisión automática"],[0x00,"Módulo de carrocería / cierre"],[0x59,"Clima (manual)"],[0x5B,"Clima (automático)"],[0xCD,"Computadora de a bordo"]];
+/* Lectura de fallas de cada módulo (siempre servicio 04). ABS MK20: 04 01. EWS: 04 00. Otros: se prueban las formas de lectura. */
+const MOD_READ = { 0x56:[[4,1]], 0x44:[[4,0]] };
+async function readModuleFaults(addr, show){
+  for (const cmd of MOD_READ[addr] || [[4],[4,1],[4,0]]) {
+    try {
+      const r = await ds2(cmd, 2500, addr);
+      show(`   ${hex(cmd)} → ${hex(r.raw)}  ${r.statusText}`);
+      if (r.status === 0xA0) {
+        if (addr === 0x5B && r.data.length === 1 && r.data[0] === 0) show("   Parece que no tiene fallas guardadas.");
+        let prev = hex(r.data);
+        for (let n = 2; addr === 0x56 && n <= 6; n++) {        // siguientes entradas del ABS
+          await sleep(120);
+          const q = await ds2([4, n], 2500, addr);
+          show(`   ${hex([4, n])} → ${hex(q.raw)}  ${q.statusText}`);
+          if (q.status !== 0xA0 || hex(q.data) === prev) break;
+          prev = hex(q.data);
+        }
+        return;
+      }
+    } catch(e){ if (!tx || e.message.startsWith("No volvió")) throw e; show(`   ${hex(cmd)} → ${e.message}`); }
+    await sleep(120);
+  }
+}
 async function scanModules(){
   const out = $("modOut"), btn = $("btnMods"), lines = [], silent = []; let found = 0, aborted = "";
   if (live) stopLive();
@@ -805,8 +828,9 @@ async function scanModules(){
     found++;
     show(`✔ ${name} (${hex([addr])})\n   Identificación: ${hex(id.raw)}\n   Texto: ${String.fromCharCode(...id.data.map(b => b >= 32 && b < 127 ? b : 46))}`);
     await sleep(150);
-    try { const f = await ds2([0x04], 2500, addr); show(`   Fallas (sin traducir): ${hex(f.raw)}  ${f.statusText}\n`); }
-    catch(e){ show(`   Fallas: no se pudieron leer (${e.message})\n`); }
+    show("   Fallas (sin traducir):");
+    try { await readModuleFaults(addr, show); } catch(e){ aborted = e.message; break; }
+    show("");
     await sleep(150);
   }
   if (silent.length) show("Sin respuesta: " + silent.join(", ") + ".\nEso no significa que estén bien ni que no existan.");
