@@ -69,6 +69,9 @@
   .g .r { font-size:13px; color:var(--dim); } .g.bad .v, .g.bad .r { color:var(--red); } .g canvas { width:100%; height:34px; display:block; margin-top:6px; }
   #btnRec::before { content:""; width:11px; height:11px; border-radius:50%; background:var(--red); } .rec { color:var(--red); font-weight:700; }
 
+  .bat > div { display:flex; align-items:center; gap:12px; min-height:52px; border-top:1px solid var(--line); } .bat b { font:700 24px var(--cond); margin-left:auto; font-variant-numeric:tabular-nums; } .bat .s { width:112px; text-align:right; font-size:14px; color:var(--dim); }
+  .bat .ok .s { color:var(--ok); } .bat .warn .s { color:var(--warn); } .bat .bad .s { color:var(--red); } .bat .now { color:var(--acc); } .bat + .hint { margin-top:12px; }
+
   /* Códigos */
   .mods { display:flex; flex-wrap:wrap; gap:8px; margin:4px 0 14px; }
   .mods button { font:500 15px system-ui; min-height:46px; background:var(--card); color:var(--dim); border:1px solid transparent; border-radius:10px; padding:9px 13px; display:flex; align-items:center; gap:9px; cursor:pointer; }
@@ -89,7 +92,7 @@
 </head>
 <body>
 <div class="top">
-  <h1>E36 Scanner<small>v23</small></h1>
+  <h1>E36 Scanner<small>v24</small></h1>
   <div class="pill"><span class="dot" id="dot"></span><span id="connTxt">desconectado</span></div>
 </div>
 
@@ -165,6 +168,13 @@
   </div>
   <div class="cluster" id="cluster"></div>
   <div id="gauges"></div>
+  <div class="card" style="margin-top:22px">
+    <h2>Prueba de batería y alternador</h2>
+    <p class="hint" id="batHelp">Mide la batería en reposo, al arrancar y cargando. Empieza con el contacto puesto y el motor apagado.</p>
+    <div class="bar"><button class="btn pri" id="btnBat" onclick="batToggle()" data-need="conn">Empezar prueba</button></div>
+    <div class="bat" id="batRows"></div>
+    <p class="hint">El voltaje es el que ve la computadora del motor, así que es aproximado. Para confirmarlo, compáralo con un multímetro.</p>
+  </div>
   <details class="card" style="margin-top:18px">
     <summary>Datos técnicos</summary>
     <p class="hint" style="margin-bottom:10px">Los valores con (?) usan una fórmula que todavía no está confirmada en tu carro.</p>
@@ -696,6 +706,7 @@ async function keepAwake(on){                      // evita que la pantalla se a
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && (live || rec)) keepAwake(true); });
 function stopLive(){ live = false; wasLive = false; $("btnLive").textContent = "Iniciar"; if (rec) toggleRec(); keepAwake(false); }
 async function startLive(){
+  batRun = false;
   live = true; frames = 0; tStart = performance.now(); $("btnLive").textContent = "Pausar"; keepAwake(true);
   while (live && tx) {
     try {
@@ -731,6 +742,68 @@ function spark(c, h){
   x.strokeStyle = "#ff5a1f"; x.lineWidth = 2; x.beginPath();
   h.forEach((v, i) => { const px = i / 119 * w, py = ht - 3 - (v - mn) / span * (ht - 6); i ? x.lineTo(px, py) : x.moveTo(px, py); });
   x.stroke();
+}
+
+/* =====================================================================
+   Prueba de batería: solo lee los datos en vivo (0B 03). La etapa se reconoce por las RPM.
+   ===================================================================== */
+const BAT = [["rest","En reposo"],["crank","Al arrancar"],["charge","Cargando"],["load","Con luces y aire"]];
+const BAT_STATE = {
+  rest: v => v >= 12.3 ? ["ok","Bien"] : v >= 11.9 ? ["warn","Baja"] : ["bad","Descargada"],
+  crank: v => v >= 9.6 ? ["ok","Bien"] : ["bad","Cae mucho"],
+  charge: v => v > 15 ? ["bad","Muy alto"] : v >= 13.3 ? ["ok","Bien"] : v >= 12.8 ? ["warn","Bajo"] : ["bad","No carga"],
+  load: v => v > 15 ? ["bad","Muy alto"] : v >= 13 ? ["ok","Bien"] : v >= 12.5 ? ["warn","Bajo"] : ["bad","No carga"],
+};
+let batRun = false; const batRes = {};
+function batDraw(now){
+  $("batRows").innerHTML = BAT.map(([k, n]) => { const v = batRes[k], [c, t] = v === undefined ? ["", k === now ? "Midiendo…" : "Pendiente"] : BAT_STATE[k](v);
+    return `<div class="${c} ${k === now ? "now" : ""}"><span>${n}</span><b>${v === undefined ? "–" : v.toFixed(1) + " V"}</b><span class="s">${t}</span></div>`; }).join("");
+}
+batDraw();
+const median = a => [...a].sort((x, y) => x - y)[a.length >> 1];
+function batToggle(){ if (batRun) batRun = false; else batTest(); }
+async function batTest(){
+  if (modBusy) return;
+  if (live) stopLive();
+  batRun = true; for (const [k] of BAT) delete batRes[k];
+  $("btnBat").textContent = "Detener"; keepAwake(true);
+  const rpmP = PARAMS.find(p => p.id === "rpm"), batP = PARAMS.find(p => p.id === "bat"), help = t => { if ($("batHelp").textContent !== t) $("batHelp").textContent = t; };
+  let buf = [], stage = "rest", since = 0, cranked = false, silent = 0, end = "Prueba detenida.";
+  const next = k => { stage = k; buf = []; since = performance.now(); };
+  const steady = ms => performance.now() - since > ms && buf.length > 8;
+  next("rest"); help("Midiendo en reposo. No enciendas el motor todavía."); batDraw(stage);
+  while (batRun && tx) {
+    let d;
+    try { const r = await ds2([0x0B, 0x03], 700); if (r.status !== 0xA0) throw new Error("estado"); d = r.data; silent = 0; }
+    catch(e){ if (cableLost(e) && !/^No volvió/.test(e.message) || ++silent > 25) { end = "Se perdió la comunicación. Revisa el cable y el contacto."; break; } await sleep(120); continue; }   // al arrancar es normal que falle un momento
+    const rpm = decode(rpmP, d), v = decode(batP, d);
+    if (v === null || rpm === null) { end = "La computadora no mandó el voltaje."; break; }
+    if (stage === "rest") {
+      if (rpm > 0) { end = "El motor ya está encendido. Apágalo, deja el contacto puesto y empieza de nuevo."; break; }
+      buf.push(v);
+      if (steady(4000)) { batRes.rest = median(buf); next("crank"); help("Ahora enciende el motor."); batDraw(stage); }
+    } else if (stage === "crank") {
+      buf.push(v); if (rpm > 0) cranked = true;
+      if (rpm > 550) { if (cranked) batRes.crank = Math.min(...buf); next("charge"); help("Déjalo en ralentí, sin acelerar."); batDraw(stage); }
+    } else {
+      if (rpm < 300) { end = "El motor se apagó antes de terminar."; break; }
+      buf.push(v); if (buf.length > 60) buf.shift();
+      if (stage === "charge" && steady(10000)) { batRes.charge = median(buf); next("load"); help("Enciende las luces, el aire y el desempañador trasero."); batDraw(stage); }
+      else if (stage === "load" && steady(15000)) { batRes.load = median(buf); end = ""; break; }
+    }
+    await sleep(30);
+  }
+  batRun = false; keepAwake(false); $("btnBat").textContent = "Empezar prueba"; $("btnBat").disabled = !tx; batDraw();
+  help(end || batSummary());
+  if (Object.keys(batRes).length) log("Batería: " + BAT.filter(([k]) => batRes[k] !== undefined).map(([k, n]) => `${n} ${batRes[k].toFixed(1)} V`).join(", "));
+}
+function batSummary(){
+  const st = k => BAT_STATE[k](batRes[k])[0], hi = batRes.charge > 15 || batRes.load > 15;
+  if (hi) return "Voltaje demasiado alto: revisa pronto el regulador del alternador.";
+  if (st("charge") === "bad" || st("load") === "bad") return "El alternador no parece estar cargando. Revisa la banda, sus cables y el alternador.";
+  if (batRes.crank !== undefined && st("crank") === "bad") return "Cae mucho al arrancar: batería gastada o bornes con mal contacto.";
+  if ([st("charge"), st("load")].includes("warn")) return "La carga está un poco baja. Confírmala con un multímetro.";
+  return st("rest") === "ok" ? "Batería y alternador se ven bien." : "El alternador carga, pero la batería estaba baja en reposo. Cárgala y repite la prueba.";
 }
 
 /* =====================================================================
@@ -1020,7 +1093,7 @@ ready = true; drawHome();
 
 async function exclusive(fn){                      // una sola lectura o borrado a la vez
   if (modBusy) return;
-  modBusy = true; if (live) stopLive();
+  modBusy = true; batRun = false; if (live) stopLive();
   $("car").classList.add("scanning"); drawHome();
   const bs = document.querySelectorAll("#tab-codes [data-need=conn], #btnAll"); bs.forEach(b => b.disabled = true);
   try { await fn(); } finally { modBusy = false; $("car").classList.remove("scanning"); busyZone(null); for (const k in modState) setZone(k, modState[k].cls, modState[k].text); drawHome(); bs.forEach(b => b.disabled = !tx); }
