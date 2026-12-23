@@ -3,243 +3,293 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#0b0b0c">
+<meta name="theme-color" content="#111213">
 <title>E36 Scanner</title>
 <style>
-  :root { --bg:#0b0b0c; --card:#1c1c1e; --line:#333; --txt:#eee; --dim:#9a9a9f; --acc:#1e90ff; --red:#e5484d; --ok:#30a46c; --warn:#f5a524; }
-  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
-  html, body { margin:0; background:var(--bg); color:var(--txt); font-family:system-ui, -apple-system, sans-serif; }
-  body { padding-bottom:calc(64px + env(safe-area-inset-bottom)); }
-  .top { display:flex; align-items:center; gap:10px; padding:12px 16px; border-bottom:1px solid var(--line); position:sticky; top:0; background:var(--bg); z-index:5; }
-  .top h1 { font-size:18px; margin:0; margin-right:auto; }
-  .dot { width:10px; height:10px; border-radius:50%; background:var(--red); }
-  .dot.on { background:var(--ok); } .dot.sim { background:var(--warn); }
-  #connTxt { font-size:13px; color:var(--dim); }
-  main { padding:14px; max-width:900px; margin:0 auto; }
-  .tab { display:none; } .tab.active { display:block; }
-  nav { position:fixed; left:0; right:0; bottom:0; display:flex; background:#151517; border-top:1px solid var(--line); padding-bottom:env(safe-area-inset-bottom); z-index:10; }
-  nav button { flex:1; background:none; border:0; color:var(--dim); padding:8px 0 10px; font-size:11px; display:flex; flex-direction:column; align-items:center; gap:2px; font:inherit; font-size:11px; }
-  nav button span { font-size:20px; } nav button.active { color:var(--acc); }
-  .btn { font:inherit; background:#2c2c2e; color:var(--txt); border:1px solid var(--line); border-radius:10px; padding:10px 14px; font-size:15px; cursor:pointer; }
-  .btn.pri { background:var(--acc); border-color:var(--acc); color:#fff; font-weight:600; }
-  .btn.danger { background:#3a1517; border-color:var(--red); color:#ffb4b6; }
-  .btn:disabled { opacity:.35; }
-  .bar { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:12px; align-items:center; }
-  .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:14px; margin-bottom:14px; }
-  .card h2 { font-size:16px; margin:0 0 10px; }
-  .hint { color:var(--dim); font-size:13px; line-height:1.5; }
-  .warnbox { border:1px solid var(--warn); background:#2a2110; color:#ffd89a; border-radius:10px; padding:10px 12px; font-size:13px; line-height:1.5; margin-bottom:12px; }
-  .err { color:var(--red); }
-  .grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(160px, 1fr)); gap:10px; }
-  .g { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:10px 12px; }
-  .g .n { color:var(--dim); font-size:12px; }
-  .g .v { font-size:26px; font-weight:700; font-variant-numeric:tabular-nums; }
-  .g .u { color:var(--dim); font-size:13px; margin-left:4px; }
-  .g .r { font-size:11px; margin-top:2px; }
-  .g.bad { border-color:var(--red); } .g.bad .r { color:var(--red); }
-  .g.good .r { color:var(--ok); }
-  .g canvas { width:100%; height:34px; display:block; margin-top:6px; }
-  pre, .mono { font-family:ui-monospace, monospace; font-size:12px; }
-  pre { background:#000; border:1px solid var(--line); border-radius:8px; padding:10px; white-space:pre-wrap; word-break:break-all; max-height:320px; overflow:auto; margin:0; }
-  input[type=text], select { font:inherit; background:#000; color:var(--txt); border:1px solid var(--line); border-radius:8px; padding:9px; font-size:15px; }
-  label.chk { display:flex; gap:8px; align-items:center; font-size:14px; }
-  .file { display:flex; gap:8px; align-items:center; padding:10px 0; border-bottom:1px solid var(--line); }
-  .file:last-child { border-bottom:0; } .file .name { margin-right:auto; word-break:break-all; }
-  .rec { color:var(--red); font-weight:700; }
-  .mods { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:12px; }
-  .mods button { font:inherit; flex:0 0 auto; min-height:44px; background:var(--card); color:var(--txt); border:1px solid var(--line); border-radius:12px; padding:9px 12px; font-size:14px; display:flex; align-items:center; gap:8px; }
-  .mods button.active { border-color:var(--acc); background:#10263d; font-weight:600; }
-  .badge { min-width:22px; padding:2px 6px; border-radius:11px; font-size:12px; font-weight:700; text-align:center; background:#333; color:var(--dim); }
-  .badge.bad { background:var(--red); color:#fff; } .badge.ok { background:var(--ok); color:#fff; } .badge.warn { background:var(--warn); color:#000; }
-  .mpanel { display:none; } .mpanel.active { display:block; }
-  .mgroup { font-size:13px; color:var(--dim); margin:14px 0 8px; font-weight:600; }
-  .fault { border:1px solid var(--line); border-left:4px solid var(--red); border-radius:10px; padding:10px 12px; margin-bottom:8px; background:#141416; }
-  .fault .c { font-family:ui-monospace, monospace; font-weight:700; color:#ffb4b6; margin-right:8px; } .fault .t { font-weight:600; }
-  .fault .d { color:var(--dim); font-size:13px; line-height:1.5; margin-top:4px; }
-  .okbox { margin-top:8px; border:1px solid var(--ok); background:#10251a; color:#a6e3c0; border-radius:10px; padding:10px 12px; font-size:14px; }
-  .copybar { display:flex; gap:6px; justify-content:flex-end; margin-top:6px; }
-  .copybar .btn { padding:6px 10px; font-size:13px; }
-  .toast { position:fixed; left:50%; bottom:90px; transform:translateX(-50%); background:#30a46c; color:#fff; padding:10px 16px; border-radius:10px; font-size:14px; z-index:50; opacity:0; transition:opacity .2s; pointer-events:none; }
-  .toast.show { opacity:1; }
+  :root { color-scheme:dark; --bg:#111213; --card:#1a1c1d; --well:#0b0c0c; --line:#2c2f30; --txt:#f1efeb; --dim:#a3a5a2; --acc:#ff5a1f; --acc-ink:#1a0700; --red:#ff5d52; --ok:#57c98a; --warn:#f0bd4a;
+    --cond:"Roboto Condensed","HarmonyOS Sans Condensed","Arial Narrow",sans-serif-condensed,system-ui,sans-serif; }
+  * { box-sizing:border-box; min-width:0; -webkit-tap-highlight-color:transparent; }
+  html, body { margin:0; background:var(--bg); color:var(--txt); font:16px/1.5 system-ui, -apple-system, Roboto, sans-serif; }
+  body { padding-bottom:calc(76px + env(safe-area-inset-bottom)); overflow-x:clip; }
+  [hidden] { display:none !important; }
+  svg.i { width:22px; height:22px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; flex:none; }
+  :focus-visible { outline:2px solid var(--acc); outline-offset:2px; }
+  h2, h3 { font-family:var(--cond); line-height:1.15; margin:0; text-wrap:balance; }
+  .top { display:flex; align-items:center; gap:12px; padding:12px 18px; position:sticky; top:0; background:var(--bg); z-index:5; }
+  .top h1 { font:700 20px/1 var(--cond); margin:0 auto 0 0; } .top h1 small { font:400 13px system-ui; color:var(--dim); margin-left:6px; }
+  .pill { display:flex; align-items:center; gap:8px; border:1px solid var(--line); border-radius:99px; padding:6px 12px; font-size:13px; color:var(--dim); max-width:55vw; }
+  #connTxt { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .dot { width:9px; height:9px; border-radius:50%; background:#5a5d5c; flex:none; } .dot.on { background:var(--ok); } .dot.sim { background:var(--warn); }
+  main { padding:4px 18px 24px; max-width:980px; margin:0 auto; }
+  .tab { display:none; } .tab.active { display:block; animation:in .22s ease-out; }
+  @keyframes in { from { opacity:0; transform:translateY(6px); } }
+  nav { position:fixed; inset:auto 0 0; display:flex; justify-content:center; background:#161819; border-top:1px solid var(--line); padding-bottom:env(safe-area-inset-bottom); z-index:10; }
+  nav button { flex:1; max-width:170px; min-height:64px; background:none; border:0; color:var(--dim); font:500 13px system-ui; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:4px; position:relative; cursor:pointer; }
+  nav button.active { color:var(--txt); } nav button.active svg { color:var(--acc); }
+  nav button.active::before { content:""; position:absolute; top:-1px; width:34px; height:3px; background:var(--acc); border-radius:0 0 3px 3px; }
+  .btn { font:500 15px system-ui; min-height:46px; background:#26292a; color:var(--txt); border:1px solid transparent; border-radius:10px; padding:10px 16px; cursor:pointer; display:inline-flex; align-items:center; justify-content:center; gap:8px; transition:transform .08s, background .15s; }
+  .btn:active { transform:scale(.97); } .btn.pri { background:var(--acc); color:var(--acc-ink); font-weight:700; } .btn.big { min-height:56px; font-size:17px; padding-inline:26px; }
+  .btn.danger { background:none; border-color:#6d2f2b; color:#ff9a92; } .btn.quiet { background:none; color:var(--dim); } .btn:disabled { opacity:.38; cursor:default; }
+  .bar { display:flex; flex-wrap:wrap; gap:10px; margin-block:14px; align-items:center; }
+  .card { background:var(--card); border-radius:14px; padding:18px; margin-bottom:14px; } .card h2 { font-size:21px; margin-bottom:6px; }
+  summary h2 { margin:0 !important; color:var(--txt); }
+  .hint { color:var(--dim); font-size:14px; line-height:1.5; margin:0; max-width:68ch; } p.hint + p.hint { margin-top:8px; } .err { color:var(--red); }
+  .warnbox { background:#2b230f; color:#f6d98f; border-radius:10px; padding:12px 14px; font-size:14px; margin-top:10px; }
+  .okbox { display:flex; gap:10px; align-items:center; background:#14261c; color:#a9e6c4; border-radius:10px; padding:14px; margin-top:10px; font-weight:500; }
+  summary { cursor:pointer; min-height:44px; display:flex; align-items:center; gap:8px; color:var(--dim); font-weight:500; list-style:none; } summary::-webkit-details-marker { display:none; }
+  summary::after { content:""; width:8px; height:8px; border:solid currentColor; border-width:0 2px 2px 0; transform:rotate(45deg); margin:-4px 2px 0 auto; transition:transform .15s; } details[open] > summary::after { transform:rotate(-135deg); margin-top:4px; }
+  pre, .mono { font-family:ui-monospace, "Roboto Mono", monospace; font-size:13px; }
+  pre { background:var(--well); border-radius:10px; padding:12px; white-space:pre-wrap; overflow-wrap:anywhere; max-height:340px; overflow:auto; margin:0; color:#cfd1cd; }
+  input[type=text], select { font:16px system-ui; min-height:46px; background:var(--well); color:var(--txt); border:1px solid var(--line); border-radius:10px; padding:9px 12px; }
+  input[type=checkbox] { width:20px; height:20px; accent-color:var(--acc); flex:none; } label.chk { display:flex; gap:10px; align-items:center; font-size:15px; min-height:44px; }
+
+  /* Inicio: el carro */
+  .hero { text-align:center; padding-top:10px; } .hero h2 { font-size:clamp(30px, 6vw, 44px); font-weight:700; } .hero .hint { margin:6px auto 0; }
+  .car { position:relative; margin:8px auto 0; max-width:760px; overflow:hidden; } .car svg { display:block; width:100%; height:auto; }
+  .zone { cursor:pointer; } .zone circle.core { fill:#6c706e; transition:fill .3s; } .zone circle.halo { fill:#6c706e; opacity:.18; transition:fill .3s; }
+  .zone.ok circle { fill:var(--ok); } .zone.bad circle { fill:var(--red); } .zone.warn circle { fill:var(--warn); }
+  .zone.bad .halo { animation:pulse 2s ease-in-out infinite; transform-box:fill-box; transform-origin:center; } .zone.now circle { fill:var(--acc) !important; }
+  @keyframes pulse { 50% { transform:scale(1.35); opacity:.08; } }
+  .beam { position:absolute; inset:0 auto 0 0; width:22%; background:linear-gradient(90deg, transparent, rgba(255,90,31,.28)); border-right:2px solid var(--acc); opacity:0; pointer-events:none; }
+  .scanning .beam { opacity:1; animation:beam 1.9s linear infinite; } @keyframes beam { from { transform:translateX(-100%); } to { transform:translateX(460%); } }
+  .hero .bar { justify-content:center; }
+  .rows { background:var(--card); border-radius:14px; overflow:hidden; margin:18px 0 14px; }
+  .rows button { width:100%; min-height:60px; display:flex; align-items:center; gap:14px; padding:10px 18px; background:none; border:0; border-bottom:1px solid var(--line); color:var(--txt); font:500 16px system-ui; text-align:left; cursor:pointer; }
+  .rows button:last-child { border:0; } .rows button:active { background:#222526; } .rows svg { color:var(--dim); } .rows .s { margin-left:auto; color:var(--dim); font-size:14px; font-weight:400; text-align:right; }
+  .rows .s.bad { color:var(--red); } .rows .s.ok { color:var(--ok); } .rows .s.warn { color:var(--warn); }
+
+  /* En vivo */
+  .cluster { display:grid; grid-template-columns:minmax(0, 1.5fr) minmax(0, 1fr); grid-template-rows:1fr 1fr; gap:6px 18px; background:var(--well); border-radius:22px; padding:18px; margin-bottom:22px; }
+  .dial { position:relative; } .dial.main { grid-row:1 / 3; align-self:center; } .dial svg { display:block; width:100%; max-width:460px; margin:auto; }
+  .dial text { fill:var(--txt); font-family:var(--cond); text-anchor:middle; dominant-baseline:middle; } .dial .num { font-size:15px; font-weight:500; } .dial .v { font-size:34px; font-weight:700; } .dial .n, .dial .u { font-size:11.5px; fill:var(--dim); }
+  .dial .needle { transform-origin:100px 100px; transform:rotate(-120deg); transition:transform .16s linear; } .dial.sweep .needle { transition-duration:.65s; transition-timing-function:ease-in-out; }
+  .dial.bad .v { fill:var(--red); }
+  .lgroup { font-size:19px; margin:20px 0 8px; } .grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(min(100%, 138px), 1fr)); gap:10px; }
+  .g { background:var(--card); border-radius:12px; padding:12px 14px; } .g .n { color:var(--dim); font-size:14px; } .g .v { font:700 30px/1.15 var(--cond); font-variant-numeric:tabular-nums; } .g .u { color:var(--dim); font-size:14px; margin-left:4px; }
+  .g .r { font-size:13px; color:var(--dim); } .g.bad .v, .g.bad .r { color:var(--red); } .g canvas { width:100%; height:34px; display:block; margin-top:6px; }
+  #btnRec::before { content:""; width:11px; height:11px; border-radius:50%; background:var(--red); } .rec { color:var(--red); font-weight:700; }
+
+  /* Códigos */
+  .mods { display:flex; flex-wrap:wrap; gap:8px; margin:4px 0 14px; }
+  .mods button { font:500 15px system-ui; min-height:46px; background:var(--card); color:var(--dim); border:1px solid transparent; border-radius:10px; padding:9px 13px; display:flex; align-items:center; gap:9px; cursor:pointer; }
+  .mods button.active { color:var(--txt); border-color:var(--acc); } .mods button.active svg { color:var(--acc); }
+  .badge { min-width:24px; padding:1px 7px; border-radius:7px; font:700 14px/1.5 var(--cond); text-align:center; background:#303435; color:var(--dim); } .badge.bad { background:var(--red); color:#210403; } .badge.ok { background:var(--ok); color:#04170c; } .badge.warn { background:var(--warn); color:#201500; }
+  .mpanel { display:none; } .mpanel.active { display:block; animation:in .2s ease-out; } .mpanel > h2 { font-size:26px; }
+  .mgroup { font:600 17px var(--cond); margin:22px 0 4px; }
+  .fault { display:grid; grid-template-columns:auto minmax(0, 1fr); gap:4px 14px; background:var(--well); border-radius:12px; padding:14px; margin-top:10px; }
+  .fault .c { grid-row:1 / 4; align-self:start; font:700 24px/1 var(--cond); background:var(--red); color:#210403; border-radius:8px; padding:9px 10px; min-width:48px; text-align:center; } #mp-ews .fault .c { background:var(--warn); color:#201500; }
+  .fault .t { font-weight:600; font-size:17px; line-height:1.3; align-self:center; } .fault .d { grid-column:2; color:var(--dim); font-size:14px; } .fault .d:first-letter { text-transform:uppercase; }
+  .fault details { grid-column:2; } .fault table { width:100%; border-collapse:collapse; font-size:14px; font-variant-numeric:tabular-nums; } .fault th { text-align:left; font-weight:400; color:var(--dim); padding:4px 8px 6px 0; } .fault td { padding:8px 8px 8px 0; border-top:1px solid var(--line); font-size:15px; }
+  .file { display:flex; flex-wrap:wrap; gap:10px; align-items:center; padding:12px 0; border-bottom:1px solid var(--line); } .file:last-child { border:0; } .file .name { margin-right:auto; overflow-wrap:anywhere; font-weight:500; }
+  .copybar { display:flex; gap:8px; justify-content:flex-end; margin-top:8px; } .copybar .btn { font-size:14px; }
+  .toast { position:fixed; left:50%; bottom:96px; transform:translate(-50%, 10px); background:var(--txt); color:#111; padding:12px 18px; border-radius:10px; font-size:15px; font-weight:500; z-index:50; opacity:0; transition:.2s; pointer-events:none; max-width:90vw; } .toast.show { opacity:1; transform:translate(-50%, 0); }
+  @media (max-width:560px) { main { padding-inline:16px; } .cluster { grid-template-columns:1fr 1fr; grid-template-rows:auto; padding:14px; } .dial.main { grid-column:1 / 3; grid-row:auto; } nav button { font-size:12.5px; } .rows button { padding-inline:14px; } }
+  @media (prefers-reduced-motion:reduce) { *, *::before { animation:none !important; transition:none !important; } }
 </style>
 </head>
 <body>
 <div class="top">
-  <h1>E36 Scanner · M44 / M5.2 <small style="color:var(--dim);font-weight:400;font-size:12px">v21</small></h1>
-  <span id="connTxt">desconectado</span><div class="dot" id="dot"></div>
+  <h1>E36 Scanner<small>v22</small></h1>
+  <div class="pill"><span class="dot" id="dot"></span><span id="connTxt">desconectado</span></div>
 </div>
 
 <main>
-<!-- ================= CONECTAR ================= -->
+<!-- ================= INICIO ================= -->
 <section class="tab active" id="tab-conn">
-  <div class="card">
-    <h2>1. Conectar el cable KKL</h2>
-    <p class="hint">Conecta el cable KKL (FTDI) a la tablet con el adaptador OTG, y el otro extremo al OBD2 del carro con el <b>switch en contacto</b>. <b>Pon el gauge en "Restart to WiFi" o desconéctalo</b>: los dos no pueden hablar con la DME al mismo tiempo.</p>
+  <div class="hero">
+    <h2 id="homeTitle">Conecta tu E36</h2>
+    <p class="hint" id="homeSub">Cable en el conector del motor, contacto puesto y gauge callado.</p>
+    <div class="car" id="car">
+      <svg viewBox="0 0 800 250" role="img" aria-label="BMW E36 de perfil, con el estado de cada módulo">
+        <ellipse cx="402" cy="230" rx="352" ry="9" fill="#090a0a"/>
+        <path d="M58 172 L57 152 Q58 137 78 133 L112 126 Q178 111 252 108 L322 65 Q340 54 372 52 L492 52 Q524 53 546 65 L616 105 L716 110 Q736 112 740 126 L746 160 Q748 184 734 189 L658 192 A53 53 0 0 0 552 192 L248 192 A53 53 0 0 0 142 192 L78 190 Q60 188 58 172Z" fill="#33383a"/>
+        <path d="M57 160 L745 160 Q748 184 734 189 L658 192 A53 53 0 0 0 552 192 L248 192 A53 53 0 0 0 142 192 L78 190 Q58 188 57 160Z" fill="#262a2c"/>
+        <path d="M112 126 Q178 111 252 108 L616 105 L716 110 Q730 111 736 119 L620 116 L252 119 Q160 122 92 136Z" fill="#454b4d"/>
+        <path d="M274 106 L330 71 Q343 63 368 62 L409 62 L409 106Z M419 62 L490 62 Q516 63 534 73 L581 101 Q584 106 577 106 L419 106Z" fill="#14181a"/>
+        <path d="M330 71 Q343 63 368 62 L388 62 L330 106 L292 106 L274 106Z M440 62 L468 62 L424 106 L419 106 L419 88Z" fill="#20272a"/>
+        <path d="M490 62 L500 63 L521 106 L509 106Z" fill="#33383a"/>
+        <path d="M262 108 L266 170 M414 106 L414 186 M536 110 Q534 140 548 168" fill="none" stroke="#1b1e20" stroke-width="2.5"/>
+        <path d="M60 164 L138 164 M252 164 L548 164 M664 164 L744 164" stroke="#15181a" stroke-width="7"/>
+        <path d="M378 124 h24 M512 124 h22" stroke="#191c1e" stroke-width="6" stroke-linecap="round"/>
+        <path d="M276 106 q-2 -15 12 -15 l14 2 v13z" fill="#3e4446"/>
+        <path d="M60 139 Q70 134 98 131 L92 148 L58 151Z" fill="#e9e6dc"/><path d="M98 131 L112 129 L107 146 L92 148Z" fill="#ff8a2b"/>
+        <path d="M704 114 L728 116 Q736 118 738 126 L742 146 L706 146Z" fill="#a92a22"/><path d="M705 124 L738 126 L739 133 L705 133Z" fill="#d6603f"/>
+        <g id="wheelF"><circle cx="195" cy="192" r="42" fill="#0a0b0b"/><circle cx="195" cy="192" r="28" fill="#8d9294"/><circle cx="195" cy="192" r="24" fill="#35393b"/><path d="M195 192 L195 167 M195 192 L219 184 M195 192 L210 212 M195 192 L180 212 M195 192 L171 184" stroke="#b9bdbe" stroke-width="7"/><circle cx="195" cy="192" r="6" fill="#62676a"/></g>
+        <use href="#wheelF" x="410"/>
+        <g id="zones"></g>
+      </svg>
+      <div class="beam"></div>
+    </div>
     <div class="bar">
-      <button class="btn pri" id="btnUsb" onclick="connectUsb()">🔌 Conectar cable USB</button>
-      <button class="btn" onclick="connectSim()">🧪 Usar simulador</button>
-      <button class="btn" id="btnDisc" onclick="disconnect()" disabled>Desconectar</button>
+      <button class="btn pri big" id="btnUsb" onclick="connectUsb()">Conectar cable USB</button>
+      <button class="btn pri big" id="btnAll" onclick="readAll()" data-need="conn" hidden>Revisar todo el carro</button>
+      <button class="btn quiet" id="btnSim" onclick="connectSim()">Usar simulador</button>
+      <button class="btn quiet" id="btnDisc" onclick="disconnect()" disabled hidden>Desconectar</button>
     </div>
     <div id="usbSupport" class="hint"></div>
-    <details style="margin-top:10px">
-      <summary>Opciones del cable</summary>
-      <p class="hint">Muchos cables KKL necesitan estas dos señales activas para encender la parte que habla con el carro. Déjalas marcadas salvo que te pida cambiarlas.</p>
-      <label class="chk"><input type="checkbox" id="optDtr" onchange="saveOpt('dtr', this.checked)"> DTR activo</label>
-      <label class="chk"><input type="checkbox" id="optRts" onchange="saveOpt('rts', this.checked)"> RTS activo</label>
-    </details>
   </div>
-  <div class="card">
-    <h2>Prueba del cable</h2>
-    <p class="hint">Conectado al carro y con el switch en contacto. Manda 3 bytes por la K-Line y muestra si vuelven. No le pide nada a la DME.</p>
-    <div class="bar"><button class="btn" onclick="cableTest()" data-need="conn">Probar cable</button>
-      <button class="btn pri" onclick="autoDiag()" data-need="conn">🩺 Autodiagnóstico</button></div>
-    <p class="hint">El autodiagnóstico prueba varias formas de hablarle a la DME (unos 15 segundos) y muestra cuál responde. Solo usa comandos de lectura.</p>
-    <pre id="cableOut">—</pre>
-  </div>
-  <div class="card">
-    <h2>2. Identificar la DME</h2>
-    <p class="hint">Primera prueba, solo lectura. Si responde, la comunicación funciona.</p>
-    <div class="bar"><button class="btn" onclick="identify()" data-need="conn">Identificar</button></div>
-    <pre id="identOut">—</pre>
-  </div>
-  <div class="card">
-    <div class="bar"><button class="btn pri" onclick="copyText(fullReport(), 'Reporte copiado: pégalo en el chat')">📋 Copiar reporte completo</button>
-      <button class="btn" onclick="shareText(fullReport())">↗ Compartir reporte</button></div>
-    <h2>Registro de comunicación</h2>
-    <div class="bar"><label class="chk"><input type="checkbox" id="traceOn" checked> Mostrar bytes enviados y recibidos</label>
-      <button class="btn" onclick="$('trace').textContent=''">Limpiar</button></div>
-    <pre id="trace"></pre>
-  </div>
+  <div class="rows" id="homeRows"></div>
+  <div class="bar"><button class="btn" onclick="copyText(fullReport(), 'Reporte copiado: pégalo en el chat')">Copiar reporte completo</button>
+    <button class="btn quiet" onclick="shareText(fullReport())">Compartir</button></div>
 </section>
 
 <!-- ================= EN VIVO ================= -->
 <section class="tab" id="tab-live">
   <div class="bar">
-    <button class="btn pri" id="btnLive" onclick="toggleLive()" data-need="conn">▶ Iniciar</button>
-    <button class="btn" id="btnRec" onclick="toggleRec()" data-need="conn">⏺ Grabar</button>
+    <button class="btn pri" id="btnLive" onclick="toggleLive()" data-need="conn">Iniciar</button>
+    <button class="btn" id="btnRec" onclick="toggleRec()" data-need="conn">Grabar</button>
     <span id="liveInfo" class="hint"></span>
   </div>
-  <div class="grid" id="gauges"></div>
-  <details class="card" style="margin-top:14px">
-    <summary>Bytes crudos (para verificar contra el gauge)</summary>
-    <p class="hint">Los factores de conversión vienen del archivo ME5.2_M44.json del Gauge.S. La primera vez, compara estos valores con los que muestra el gauge en ralentí para confirmar que coinciden.</p>
+  <div class="cluster" id="cluster"></div>
+  <div id="gauges"></div>
+  <details class="card" style="margin-top:18px">
+    <summary>Datos técnicos</summary>
+    <p class="hint" style="margin-bottom:10px">Los valores con (?) usan una fórmula que todavía no está confirmada en tu carro.</p>
     <pre id="rawLive">—</pre>
   </details>
 </section>
 
-<!-- ================= CÓDIGOS ================= -->
 <section class="tab" id="tab-codes">
-  <div class="bar"><button class="btn" onclick="readAll()" data-need="conn">🔎 Leer todos los módulos</button>
+  <div class="bar"><button class="btn" onclick="readAll()" data-need="conn">Leer todos los módulos</button>
     <span class="hint" id="allInfo">Contacto puesto y carro detenido.</span></div>
   <div class="mods" id="modChips"></div>
-  <div class="card mpanel active" id="mp-dme">
-    <h2>🔧 Motor (DME)</h2>
+  <div class="mpanel active" id="mp-dme">
+    <h2>Motor (DME)</h2>
     <p class="hint">Todo lo del motor: sensores, inyección, encendido, sondas, gases y vapores de gasolina.</p>
     <div class="bar"><button class="btn pri" onclick="readMod('dme')" data-need="conn">Leer códigos</button>
       <button class="btn danger" onclick="clearFaults()" data-need="conn">Borrar códigos</button>
-      <button class="btn" onclick="copyText(modText('dme'))">📋 Copiar</button></div>
+      <button class="btn" onclick="copyText(modText('dme'))">Copiar</button></div>
     <div class="hint" id="dmeInfo">Sin leer todavía.</div>
     <div id="dmeRes" aria-live="polite"></div>
     <details style="margin-top:12px"><summary>Datos técnicos</summary><pre id="dmeOut">—</pre></details>
   </div>
-  <div class="card mpanel" id="mp-abs">
-    <h2>🛞 ABS y control de tracción</h2>
+  <div class="mpanel" id="mp-abs">
+    <h2>ABS y control de tracción</h2>
     <p class="hint">Sensores de las ruedas, bomba y válvulas del ABS, y mariposa del control de tracción (ASC).</p>
     <div class="bar"><button class="btn pri" onclick="readMod('abs')" data-need="conn">Leer códigos</button>
       <button class="btn danger" id="btnAbs" onclick="clearAbs()" data-need="conn">Borrar códigos</button>
-      <button class="btn" onclick="copyText(modText('abs'))">📋 Copiar</button></div>
+      <button class="btn" onclick="copyText(modText('abs'))">Copiar</button></div>
     <div class="hint" id="absInfo">Sin leer todavía.</div>
     <div id="absRes" aria-live="polite"></div>
     <details style="margin-top:12px"><summary>Datos técnicos</summary><pre id="absOut">—</pre></details>
   </div>
-  <div class="card mpanel" id="mp-ews">
-    <h2>🔑 Inmovilizador (EWS)</h2>
+  <div class="mpanel" id="mp-ews">
+    <h2>Inmovilizador (EWS)</h2>
     <p class="hint">Reconoce la llave y autoriza el arranque. Solo lectura.</p>
     <div class="bar"><button class="btn pri" onclick="readMod('ews')" data-need="conn">Leer códigos</button>
-      <button class="btn" onclick="copyText(modText('ews'))">📋 Copiar</button></div>
+      <button class="btn" onclick="copyText(modText('ews'))">Copiar</button></div>
     <div class="hint" id="ewsInfo">Sin leer todavía.</div>
     <div id="ewsRes" aria-live="polite"></div>
     <details style="margin-top:12px"><summary>Datos técnicos</summary><pre id="ewsOut">—</pre></details>
   </div>
-  <div class="card mpanel" id="mp-gm">
-    <h2>🚪 Carrocería</h2>
+  <div class="mpanel" id="mp-gm">
+    <h2>Carrocería</h2>
     <p class="hint">Cierre central, vidrios eléctricos, luces interiores y alarma. Solo lectura.</p>
     <div class="bar"><button class="btn pri" onclick="readMod('gm')" data-need="conn">Leer códigos</button>
-      <button class="btn" onclick="copyText(modText('gm'))">📋 Copiar</button></div>
+      <button class="btn" onclick="copyText(modText('gm'))">Copiar</button></div>
     <div class="hint" id="gmInfo">Sin leer todavía.</div>
     <div id="gmRes" aria-live="polite"></div>
     <details style="margin-top:12px"><summary>Datos técnicos</summary><pre id="gmOut">—</pre></details>
   </div>
-  <div class="card mpanel" id="mp-ihka">
-    <h2>❄️ Clima</h2>
+  <div class="mpanel" id="mp-ihka">
+    <h2>Clima</h2>
     <p class="hint">Aire acondicionado y calefacción. Solo lectura.</p>
     <div class="bar"><button class="btn pri" onclick="readMod('ihka')" data-need="conn">Leer códigos</button>
-      <button class="btn" onclick="copyText(modText('ihka'))">📋 Copiar</button></div>
+      <button class="btn" onclick="copyText(modText('ihka'))">Copiar</button></div>
     <div class="hint" id="ihkaInfo">Sin leer todavía.</div>
     <div id="ihkaRes" aria-live="polite"></div>
     <details style="margin-top:12px"><summary>Datos técnicos</summary><pre id="ihkaOut">—</pre></details>
   </div>
-  <div class="card mpanel" id="mp-otros">
-    <h2>🔎 Otros módulos</h2>
+  <div class="mpanel" id="mp-otros">
+    <h2>Otros módulos</h2>
     <p class="hint">Busca los que hasta ahora no han contestado en tu carro: airbag, tablero, transmisión y otros. <b>Solo lectura.</b></p>
     <div class="bar"><button class="btn pri" id="btnMods" onclick="readMod('otros')" data-need="conn">Buscar</button>
-      <button class="btn" onclick="copyText(modText('otros'))">📋 Copiar</button></div>
+      <button class="btn" onclick="copyText(modText('otros'))">Copiar</button></div>
     <pre id="modOut">—</pre>
   </div>
-  <details class="card"><summary>Lecturas guardadas</summary><pre id="faultHist" style="margin-top:10px">—</pre></details>
+  <details class="card" style="margin-top:18px"><summary>Lecturas guardadas</summary><pre id="faultHist" style="margin-top:10px">—</pre></details>
 </section>
 
-<!-- ================= CONSOLA ================= -->
-<section class="tab" id="tab-console">
-  <div class="card">
-    <h2>Consola DS2</h2>
-    <p class="hint">Envía un comando a la DME (dirección 0x12). Escribe solo los bytes del comando en hexadecimal; la app agrega dirección, largo y checksum. Ej.: <span class="mono">00</span> (identificación), <span class="mono">0B 03</span> (datos en vivo).</p>
+<!-- ================= AVANZADO ================= -->
+<section class="tab" id="tab-tools">
+  <details class="card"><summary><h2>Problemas de conexión</h2></summary>
+    <p class="hint">Prueba el cable y busca de qué forma contesta el motor. Solo usa comandos de lectura.</p>
+    <div class="bar"><button class="btn pri" onclick="autoDiag()" data-need="conn">Autodiagnóstico</button>
+      <button class="btn" onclick="cableTest()" data-need="conn">Probar cable</button></div>
+    <pre id="cableOut">—</pre>
+    <p class="hint" style="margin-top:14px">Señales del cable. Déjalas marcadas salvo que te pida cambiarlas.</p>
+    <label class="chk"><input type="checkbox" id="optDtr" onchange="saveOpt('dtr', this.checked)"> DTR activo</label>
+    <label class="chk"><input type="checkbox" id="optRts" onchange="saveOpt('rts', this.checked)"> RTS activo</label>
+  </details>
+  <details class="card"><summary><h2>Identificación del motor</h2></summary>
+    <div class="bar"><button class="btn" onclick="identify()" data-need="conn">Identificar</button></div>
+    <pre id="identOut">—</pre>
+  </details>
+  <details class="card"><summary><h2>Escuchar otro escáner</h2></summary>
+    <p class="hint">La app se queda callada y anota lo que tu otro escáner y el carro se dicen. Los dos tienen que estar conectados al mismo tiempo.</p>
     <div class="bar">
-      <input type="text" id="cmdIn" placeholder="00" style="flex:1; min-width:140px" autocapitalize="characters" autocomplete="off">
-      <button class="btn pri" onclick="sendConsole()" data-need="conn">Enviar</button>
-    </div>
-    <label class="chk"><input type="checkbox" id="unsafeOn"> Permitir comandos no verificados (pruebas de componentes, etc.)</label>
-    <p class="hint">Sin esta casilla solo se permiten comandos de lectura conocidos: <span class="mono">00</span>, <span class="mono">04</span>, <span class="mono">0B 03</span>. Usa los demás solo con el carro estacionado y sabiendo qué hacen.</p>
-    <pre id="consoleOut">—</pre>
-  </div>
-</section>
-
-<section class="tab" id="tab-listen">
-  <div class="card">
-    <h2>👂 Escuchar otro escáner</h2>
-    <p class="hint">Mi app se queda callada y anota lo que tu otro escáner y la DME se dicen. Los dos tienen que estar conectados al carro al mismo tiempo.</p>
-    <div class="bar">
-      <button class="btn pri" id="btnListen" onclick="toggleListen()" data-need="conn">👂 Empezar a escuchar</button>
-      <select id="listenFmt"><option value="ds2">BMW (9600)</option><option value="kwp">OBD2 (10400)</option></select>
+      <button class="btn pri" id="btnListen" onclick="toggleListen()" data-need="conn">Empezar a escuchar</button>
+      <select id="listenFmt" aria-label="Velocidad"><option value="ds2">BMW (9600)</option><option value="kwp">OBD2 (10400)</option></select>
     </div>
     <div id="listenInfo" class="hint"></div>
     <pre id="listenOut">—</pre>
-  </div>
+  </details>
+  <details class="card"><summary><h2>Consola</h2></summary>
+    <p class="hint">Envía un comando de lectura al motor, en hexadecimal. Por ejemplo, <span class="mono">0B 03</span> pide los datos en vivo.</p>
+    <div class="bar">
+      <input type="text" id="cmdIn" placeholder="00" aria-label="Comando" style="flex:1; min-width:140px" autocapitalize="characters" autocomplete="off">
+      <button class="btn pri" onclick="sendConsole()" data-need="conn">Enviar</button>
+    </div>
+    <label class="chk"><input type="checkbox" id="unsafeOn"> Permitir comandos no verificados</label>
+    <p class="hint" style="margin-bottom:12px">Úsalos solo con el carro estacionado y sabiendo qué hacen.</p>
+    <pre id="consoleOut">—</pre>
+  </details>
+  <details class="card"><summary><h2>Registro de comunicación</h2></summary>
+    <div class="bar"><label class="chk"><input type="checkbox" id="traceOn" checked> Anotar lo que se envía y recibe</label>
+      <button class="btn" onclick="$('trace').textContent=''">Limpiar</button></div>
+    <pre id="trace"></pre>
+  </details>
 </section>
 
 <!-- ================= REGISTROS ================= -->
 <section class="tab" id="tab-logs">
   <div class="card">
-    <h2>Grabaciones guardadas</h2>
-    <p class="hint">Se guardan en la tablet. Descárgalas como CSV para pasarlas a tu PC.</p>
+    <h2>Grabaciones</h2>
+    <p class="hint">Se guardan en la tablet. Descárgalas para verlas en la PC o mandarlas al chat.</p>
     <div id="logList"></div>
   </div>
 </section>
 </main>
 
-<div class="toast" id="toast"></div>
-<nav>
-  <button class="active" data-tab="conn"><span>🔌</span>Conectar</button>
-  <button data-tab="live"><span>📈</span>En vivo</button>
-  <button data-tab="codes"><span>⚠️</span>Códigos</button>
-  <button data-tab="console"><span>⌨️</span>Consola</button>
-  <button data-tab="listen"><span>👂</span>Escuchar</button>
-  <button data-tab="logs"><span>💾</span>Registros</button>
-</nav>
+<div class="toast" id="toast" role="status"></div>
+<nav aria-label="Secciones"></nav>
 
 <script>
 "use strict";
 const $ = id => document.getElementById(id);
+/* =====================================================================
+   Iconos, navegación e inicio
+   ===================================================================== */
+const ICONS = {
+  home:'<path d="M3 11l9-7 9 7v9h-6v-6H9v6H3z"/>', live:'<path d="M4 18a9 9 0 1 1 16 0M12 14l4-5"/><circle cx="12" cy="14" r="1.4"/>', codes:'<path d="M12 4l9 16H3zM12 10v4M12 17v.2"/>',
+  logs:'<path d="M4 20V9M10 20V4M16 20v-8M21 20H3"/>', tools:'<path d="M14.5 6.5a4 4 0 0 0-5.3 5L4 16.8 7.2 20l5.3-5.2a4 4 0 0 0 5-5.3L15 12l-3-3z"/>',
+  dme:'<path d="M7 8h6l3 3h3v7h-3l-2 2H8l-3-3v-6zM10 8V5M7 5h6M2 11v6M2 14h3"/>', abs:'<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="3"/><path d="M12 3.5V9M12 15v5.5M3.5 12H9M15 12h5.5"/>',
+  ews:'<circle cx="8" cy="15" r="4.5"/><path d="M11.3 11.7L20 3M16 7l3 3"/>', gm:'<path d="M4 11l6-7h9v16H5zM4 11h15M15 14.5h2"/>', ihka:'<path d="M12 3v18M4.2 7.5l15.6 9M19.8 7.5l-15.6 9M9.5 4.5L12 7l2.5-2.5M9.5 19.5L12 17l2.5 2.5"/>',
+  otros:'<circle cx="11" cy="11" r="6.5"/><path d="M16 16l5 5"/>', check:'<path d="M5 13l4.5 4.5L19 7"/>',
+};
+const icon = n => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${ICONS[n]}</svg>`;
+document.querySelector("nav").innerHTML = [["conn","home","Inicio"],["live","live","En vivo"],["codes","codes","Códigos"],["logs","logs","Registros"],["tools","tools","Avanzado"]]
+  .map(([t, i, n], k) => `<button data-tab="${t}" class="${k ? "" : "active"}">${icon(i)}${n}</button>`).join("");
+function goTab(t){
+  document.querySelectorAll("nav button").forEach(b => b.classList.toggle("active", b.dataset.tab === t));
+  document.querySelectorAll(".tab").forEach(s => s.classList.toggle("active", s.id === "tab-" + t));
+  window.scrollTo(0, 0);
+  if (t === "logs") listLogs();
+  if (t === "live" && !live) sweep();
+}
+document.querySelectorAll("nav button").forEach(b => b.onclick = () => goTab(b.dataset.tab));
+const reduced = matchMedia("(prefers-reduced-motion:reduce)").matches;
+
 const hex = a => Array.from(a, b => b.toString(16).padStart(2, "0").toUpperCase()).join(" ");
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
@@ -390,6 +440,8 @@ function frame(payload, addr = DME){
 const STATUS = { 0xA0:"OK", 0xA1:"ocupado", 0xA2:"comando rechazado", 0xB0:"parámetro incorrecto", 0xFF:"error" };
 
 let tx = null, busy = Promise.resolve();
+let lastSrc = "";
+let ready = false;                                  // la pantalla de inicio ya se construyó
 let listening = false;                             // modo escucha: no se transmite nada
 let faultsRead = false;                            // no se permite borrar sin una lectura válida guardada
 function ds2(payload, timeout = 1500, addr = DME){            // las peticiones se encolan para no mezclarse
@@ -424,8 +476,8 @@ async function ds2Now(payload, timeout, addr){
    Conexión
    ===================================================================== */
 const hasUsb = "usb" in navigator;
-$("usbSupport").innerHTML = hasUsb ? "✔ Este navegador puede usar el cable USB."
-  : '<span class="err">✖ Este navegador no tiene WebUSB. Usa Google Chrome en la tablet (Android), abriendo esta página por https.</span>';
+$("usbSupport").innerHTML = hasUsb ? ""
+  : '<span class="err">Este navegador no puede usar el cable. Abre esta página en Google Chrome.</span>';
 if (!hasUsb) $("btnUsb").disabled = true;
 
 async function connectUsb(){
@@ -434,7 +486,10 @@ async function connectUsb(){
     const t = new FtdiTransport(dev); await t.open();
     setConn(t, "cable " + (dev.productName || "FTDI"), "on");
     identify();
-  } catch(e){ log("No se pudo conectar: " + e.message, "err"); }
+  } catch(e){
+    log("No se pudo conectar: " + e.message, "err");
+    if (ready) $("usbSupport").innerHTML = `<span class="err">${/denied/i.test(e.message) ? "Otra pestaña o app está usando el cable. Ciérrala, desconecta el cable y vuelve a conectarlo." : /selected/i.test(e.message) ? "No elegiste el cable. Si la lista sale vacía, revisa el adaptador." : "No se pudo conectar. Desconecta el cable, conéctalo otra vez e inténtalo de nuevo."}</span>`;
+  }
 }
 async function connectSim(){ const t = new SimTransport(); await t.open(); setConn(t, "simulador", "sim"); identify(); }
 async function disconnect(){ wasLive = false; stopLive(); const t = tx; setConn(null); if (t) await t.close(); }
@@ -472,10 +527,12 @@ async function autoReconnect(){
 }
 function setConn(t, label, cls){
   tx = t; faultsRead = false; listening = false;
+  if (t && ready) { $("usbSupport").textContent = ""; if (lastSrc && lastSrc !== cls) resetMods(); lastSrc = cls; }   // no mezclar simulador con carro
   $("dot").className = "dot " + (t ? cls : "");
   $("connTxt").textContent = t ? label : "desconectado";
   $("btnDisc").disabled = !t;
   document.querySelectorAll("[data-need=conn]").forEach(b => b.disabled = !t);
+  if (ready) drawHome();
 }
 setConn(null);
 if (hasUsb) {
@@ -576,9 +633,34 @@ async function identify(){
    ===================================================================== */
 const hist = {}; PARAMS.forEach(p => hist[p.id] = []);
 let live = false, rec = null, frames = 0, tStart = 0;
-$("gauges").innerHTML = PARAMS.map(p => `<div class="g" id="g-${p.id}"><div class="n">${p.name}</div>
-  <div><span class="v" id="v-${p.id}">--</span><span class="u">${p.unit}</span></div>
-  <div class="r" id="r-${p.id}">${p.ok ? `normal ${p.ok[0]}–${p.ok[1]}` : "&nbsp;"}</div><canvas id="c-${p.id}" width="200" height="34"></canvas></div>`).join("");
+/* ---------- Relojes de aguja y tarjetas ---------- */
+const DIALS = { rpm:{ max:7, by:1000, step:1, minor:.25, red:6.5, label:"RPM", big:true }, ect:{ min:30, max:130, step:20, minor:10, red:110, label:"Refrigerante" }, bat:{ min:9, max:17, step:2, minor:1, red:15, label:"Batería" } };
+const polar = (r, a) => { const q = (a - 90) * Math.PI / 180; return [100 + r * Math.cos(q), 100 + r * Math.sin(q)]; };
+const dialAngle = (c, v) => -120 + 240 * Math.max(0, Math.min(1, (v / (c.by || 1) - (c.min || 0)) / (c.max - (c.min || 0))));
+function dialHtml(id){
+  const c = DIALS[id], p = PARAMS.find(x => x.id === id), k = c.by || 1, ang = v => dialAngle(c, v * k); let t = "";
+  for (let v = c.min || 0; v <= c.max + 1e-6; v += c.minor) {
+    const m = Math.abs((v - (c.min || 0)) / c.step % 1) < 1e-6, [x1, y1] = polar(90, ang(v)), [x2, y2] = polar(m ? 78 : 84, ang(v)), [tx1, ty1] = polar(66, ang(v)), hot = v >= c.red - 1e-6;
+    t += `<path d="M${x1.toFixed(1)} ${y1.toFixed(1)}L${x2.toFixed(1)} ${y2.toFixed(1)}" stroke="${hot ? "var(--red)" : m ? "var(--txt)" : "#7c807d"}" stroke-width="${m ? 2.6 : 1.3}"/>` + (m ? `<text class="num" x="${tx1.toFixed(1)}" y="${ty1.toFixed(1)}">${v}</text>` : "");
+  }
+  const [a1, b1] = polar(93.5, ang(c.red)), [a2, b2] = polar(93.5, 120);
+  return `<div class="g dial${c.big ? " main" : ""}" id="g-${id}" style="background:none;padding:0"><svg viewBox="0 0 200 178" role="img" aria-label="${p.name}">
+    <path d="M${a1} ${b1}A93.5 93.5 0 0 1 ${a2} ${b2}" fill="none" stroke="var(--red)" stroke-width="4"/>${t}
+    <g class="needle" id="n-${id}"><path d="M98.4 112L99.2 20H100.8L101.6 112Z" fill="var(--acc)"/></g><circle cx="100" cy="100" r="11" fill="#1d2021"/><circle cx="100" cy="100" r="4" fill="#0b0c0c"/>
+    ${c.by ? '<text class="n" x="100" y="62">x1000</text>' : ""}<text class="v" id="v-${id}" x="100" y="136">--</text><text class="n" x="100" y="160">${c.label}${c.by ? "" : ` (${p.unit})`}</text></svg></div>`;
+}
+$("cluster").innerHTML = Object.keys(DIALS).map(dialHtml).join("");
+const tile = p => `<div class="g" id="g-${p.id}"><div class="n">${p.name}</div>
+  <div><span class="v" id="v-${p.id}">--</span><span class="u">${p.unit}</span></div>${p.ok ? `<div class="r">Normal: ${p.ok[0]} a ${p.ok[1]}</div>` : ""}<canvas id="c-${p.id}" width="240" height="34"></canvas></div>`;
+$("gauges").innerHTML = [["Aire y acelerador", ["maf","load","tps","iacv","iat"]], ["Gasolina y encendido", ["inj","stft1","stft2","ign","vss"]]]
+  .map(([t, ids]) => `<h3 class="lgroup">${t}</h3><div class="grid">${ids.map(i => tile(PARAMS.find(p => p.id === i))).join("")}</div>`).join("");
+const setNeedle = (id, deg) => { $("n-" + id).style.transform = `rotate(${deg}deg)`; };
+function sweep(){                                  // barrido de agujas al abrir, como el tablero al dar contacto
+  if (reduced) return;
+  for (const id in DIALS) { $("g-" + id).classList.add("sweep"); setNeedle(id, 120); }
+  setTimeout(() => { for (const id in DIALS) if (!live) setNeedle(id, -120); }, 700);
+  setTimeout(() => { for (const id in DIALS) $("g-" + id).classList.remove("sweep"); }, 1400);
+}
 
 function toggleLive(){ live ? stopLive() : startLive(); }
 let wake = null;
@@ -589,9 +671,9 @@ async function keepAwake(on){                      // evita que la pantalla se a
   } catch {}
 }
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && (live || rec)) keepAwake(true); });
-function stopLive(){ live = false; wasLive = false; $("btnLive").textContent = "▶ Iniciar"; if (rec) toggleRec(); keepAwake(false); }
+function stopLive(){ live = false; wasLive = false; $("btnLive").textContent = "Iniciar"; if (rec) toggleRec(); keepAwake(false); }
 async function startLive(){
-  live = true; frames = 0; tStart = performance.now(); $("btnLive").textContent = "⏸ Pausar"; keepAwake(true);
+  live = true; frames = 0; tStart = performance.now(); $("btnLive").textContent = "Pausar"; keepAwake(true);
   while (live && tx) {
     try {
       const r = await ds2([0x0B, 0x03]);
@@ -609,10 +691,10 @@ function showLive(d){
     $("v-" + p.id).textContent = v.toFixed(p.dec);
     const h = hist[p.id]; h.push(v); if (h.length > 120) h.shift();
     if (p.ok) {
-      const bad = (p.id === "rpm" && v === 0) ? false : (v < p.ok[0] || v > p.ok[1]);
-      $("g-" + p.id).className = "g " + (bad ? "bad" : "good");
+      const bad = p.id === "ect" ? v > p.ok[1] : (p.id === "rpm" && v === 0) ? false : (v < p.ok[0] || v > p.ok[1]);   // refrigerante frío no es falla
+      $("g-" + p.id).classList.toggle("bad", bad);
     }
-    spark($("c-" + p.id), h);
+    if (DIALS[p.id]) setNeedle(p.id, dialAngle(DIALS[p.id], v)); else spark($("c-" + p.id), h);
   }
   const secs = (performance.now() - tStart) / 1000;
   $("liveInfo").innerHTML = `${(frames / secs).toFixed(1)} lecturas/s` + (rec ? ` · <span class="rec">● grabando ${rec.rows.length}</span>` : "");
@@ -623,7 +705,7 @@ function spark(c, h){
   const x = c.getContext("2d"), w = c.width, ht = c.height;
   x.clearRect(0, 0, w, ht); if (h.length < 2) return;
   const mn = Math.min(...h), mx = Math.max(...h), span = mx - mn || 1;
-  x.strokeStyle = "#1e90ff"; x.lineWidth = 2; x.beginPath();
+  x.strokeStyle = "#ff5a1f"; x.lineWidth = 2; x.beginPath();
   h.forEach((v, i) => { const px = i / 119 * w, py = ht - 3 - (v - mn) / span * (ht - 6); i ? x.lineTo(px, py) : x.moveTo(px, py); });
   x.stroke();
 }
@@ -633,8 +715,8 @@ function spark(c, h){
    ===================================================================== */
 function saveDraft(){ try { localStorage.setItem("e36draft", JSON.stringify({ start: rec.start.toISOString(), rows: rec.rows })); } catch {} }
 function toggleRec(){
-  if (!rec) { rec = { start: new Date(), rows: [] }; if (!live) startLive(); keepAwake(true); $("btnRec").textContent = "⏹ Detener"; return; }
-  const r = rec; rec = null; $("btnRec").textContent = "⏺ Grabar";
+  if (!rec) { rec = { start: new Date(), rows: [] }; if (!live) startLive(); keepAwake(true); $("btnRec").textContent = "Detener"; return; }
+  const r = rec; rec = null; $("btnRec").textContent = "Grabar";
   localStorage.removeItem("e36draft");
   saveRecording(r);
 }
@@ -844,14 +926,24 @@ function saveHist(label, raw){
   showFaultHist();
 }
 /* ---------- Presentación por módulo ---------- */
-const TABS = [["dme","🔧 Motor"],["abs","🛞 ABS y tracción"],["ews","🔑 Inmovilizador"],["gm","🚪 Carrocería"],["ihka","❄️ Clima"],["otros","🔎 Otros"]];
+const TABS = [["dme","Motor"],["abs","ABS y tracción"],["ews","Inmovilizador"],["gm","Carrocería"],["ihka","Clima"],["otros","Otros"]];
 const ADDR = { abs:0x56, ews:0x44, gm:0x00, ihka:0x5B };
-$("modChips").innerHTML = TABS.map(([k, n], i) => `<button id="chip-${k}" class="${i ? "" : "active"}" onclick="pickMod('${k}')">${n}${k === "otros" ? "" : `<span class="badge" id="badge-${k}">–</span>`}</button>`).join("");
+$("modChips").innerHTML = TABS.map(([k, n], i) => `<button id="chip-${k}" class="${i ? "" : "active"}" onclick="pickMod('${k}')">${icon(k)}${n}${k === "otros" ? "" : `<span class="badge" id="badge-${k}">–</span>`}</button>`).join("");
 function pickMod(k){
   for (const [x] of TABS) { $("chip-" + x).classList.toggle("active", x === k); $("mp-" + x).classList.toggle("active", x === k); }
 }
 const modText = k => k === "otros" ? "Otros módulos:\n" + $("modOut").textContent
   : `${TABS.find(t => t[0] === k)[1]}\n${$(k + "Info").textContent}\n${$(k + "Out").textContent}`;
+function momTable(mom){                            // una columna por condición, una fila por momento
+  const rows = mom.map(m => m.replace(/^Momento \d+: /, "").split(" · ").map(c => c.match(/^(.*?) (-?[\d.]+ .*)$/) || [c, c, ""]));
+  return `<table><tr>${rows[0].map(q => `<th>${esc(q[1])}</th>`).join("")}</tr>${rows.map(r => `<tr>${r.map(q => `<td>${esc(q[2])}</td>`).join("")}</tr>`).join("")}</table>`;
+}
+function faultCard(t){
+  const [h, ...d] = t.split("\n").map(x => x.trim()), get = p => (d.find(x => x.startsWith(p)) || "").slice(p.length).trim(), times = get("Veces:"), type = get("Tipo:"), mom = d.filter(x => x.startsWith("Momento"));
+  const info = [type && type.replace(/, /g, " · "), times && (times === "1" ? "1 vez" : times + " veces")].filter(Boolean);
+  return `<div class="fault"><span class="c">${esc(h.slice(0, 2))}</span><span class="t">${esc(h.slice(2).trim())}</span>${info.length ? `<div class="d">${esc(info.join(" · "))}</div>` : ""}`
+    + (mom.length ? `<details><summary>Cuándo pasó</summary>${momTable(mom)}</details>` : "") + "</div>";
+}
 /* groups: [{ title, items:[texto], none:bool, warn:texto (lectura dudosa), note:texto (aviso) }]. Una lectura incompleta nunca se muestra como "sin fallas". */
 function showMod(k, groups, raw){
   const codes = new Set(groups.flatMap(g => g.items.map(t => t.slice(0, 2)))), bad = groups.some(g => g.warn), b = $("badge-" + k);
@@ -859,22 +951,60 @@ function showMod(k, groups, raw){
   b.className = "badge " + (codes.size ? (k === "ews" ? "warn" : "bad") : /* registros del EWS: suelen ser informativos */ bad ? "warn" : "ok");
   const time = `Leído: ${new Date().toLocaleTimeString()}${tx instanceof SimTransport ? " (simulador)" : ""}`;
   $(k + "Info").textContent = time;
-  $(k + "Res").innerHTML = groups.map(g => (g.title ? `<div class="mgroup">${esc(g.title)}</div>` : "")
-    + g.items.map(t => { const [h, ...d] = t.split("\n"); return `<div class="fault"><span class="c">${esc(h.slice(0, 2))}</span><span class="t">${esc(h.slice(2).trim())}</span>${d.length ? `<div class="d">${d.map(x => esc(x.trim())).join("<br>")}</div>` : ""}</div>`; }).join("")
-    + (g.none ? '<div class="okbox">✔ Sin fallas guardadas.</div>' : "")
-    + (g.note || g.warn ? `<div class="warnbox">⚠️ ${esc(g.note || g.warn)}</div>` : "")).join("");
+  $(k + "Res").innerHTML = groups.map(g => (g.title ? `<h3 class="mgroup">${esc(g.title)}</h3>` : "") + g.items.map(faultCard).join("")
+    + (g.none ? `<div class="okbox">${icon("check")}Sin fallas guardadas</div>` : "")
+    + (g.note || g.warn ? `<div class="warnbox">${esc(g.note || g.warn)}</div>` : "")).join("");
+  const n = codes.size, cls = b.className.replace("badge ", "");
+  setZone(k, cls, n ? `${n} ${k === "ews" ? (n === 1 ? "registro" : "registros") : n === 1 ? "falla" : "fallas"}${bad ? " (incompleto)" : ""}` : bad ? "No se pudo leer" : "Sin fallas");
   $(k + "Out").textContent = groups.map(g => (g.title ? g.title + "\n" : "") + [...g.items.map(t => "  " + t), g.none ? "  Sin fallas." : "", g.note || g.warn ? "  ⚠ " + (g.note || g.warn) : ""].filter(Boolean).join("\n")).join("\n\n") + "\n\nRespuestas:\n" + (raw || "(ninguna)");
 }
 const esc = t => String(t).replace(/[&<>"]/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;" }[c]));
 let modBusy = false;
+/* ---------- Inicio: resumen del carro ---------- */
+const ZONES = { dme:[138, 134], abs:[195, 192], ews:[322, 122], gm:[474, 140], ihka:[366, 84] };      // posición en el dibujo
+$("zones").innerHTML = Object.entries(ZONES).map(([k, [x, y]]) => `<g class="zone" id="zone-${k}" onclick="openMod('${k}')"><circle cx="${x}" cy="${y}" r="26" fill="transparent" style="fill:transparent"/><circle class="halo" cx="${x}" cy="${y}" r="17"/><circle class="core" cx="${x}" cy="${y}" r="8"/></g>`).join("");
+const modState = {};                               // k → { cls, text }
+$("homeRows").innerHTML = TABS.filter(t => ZONES[t[0]]).map(([k, n]) => `<button onclick="openMod('${k}')">${icon(k)}<span>${n}</span><span class="s" id="row-${k}">Sin leer</span></button>`).join("");
+function openMod(k){ pickMod(k); goTab("codes"); }
+function setZone(k, cls, text){
+  if (!ZONES[k]) return;
+  modState[k] = { cls, text };
+  $("zone-" + k).setAttribute("class", "zone " + cls);
+  $("row-" + k).className = "s " + cls; $("row-" + k).textContent = text;
+  drawHome();
+}
+function resetMods(){
+  for (const k of Object.keys(ZONES)) {
+    delete modState[k]; $("zone-" + k).setAttribute("class", "zone"); $("row-" + k).className = "s"; $("row-" + k).textContent = "Sin leer";
+    $("badge-" + k).className = "badge"; $("badge-" + k).textContent = "–"; $(k + "Info").textContent = "Sin leer todavía."; $(k + "Res").innerHTML = ""; $(k + "Out").textContent = "—";
+  }
+  $("modOut").textContent = "—";
+}
+function busyZone(k){ for (const z of Object.keys(ZONES)) $("zone-" + z).classList.toggle("now", z === k); if (k && ZONES[k]) { $("row-" + k).textContent = "Leyendo…"; $("row-" + k).className = "s"; } }
+function drawHome(){
+  const on = !!tx, st = Object.values(modState);
+  $("btnUsb").hidden = $("btnSim").hidden = on; $("btnAll").hidden = $("btnDisc").hidden = !on;
+  const bad = st.filter(s => s.cls === "bad").length, unk = st.filter(s => s.text === "No se pudo leer").length;
+  let t = on ? "Conectado" : "Conecta tu E36", d = on ? "Todo listo para revisar los módulos." : "Cable en el conector del motor, contacto puesto y gauge callado.";
+  if (modBusy) { t = "Revisando tu carro"; d = "No quites el contacto ni desconectes el cable."; }
+  else if (st.length) {
+    t = bad ? `${bad} ${bad === 1 ? "módulo" : "módulos"} con fallas` : unk ? "Lectura incompleta" : st.length === Object.keys(ZONES).length ? "Sin fallas en lo revisado" : "Sin fallas hasta ahora";
+    d = unk ? `${unk} ${unk === 1 ? "módulo no contestó" : "módulos no contestaron"}: no sabemos cómo están.` : "Toca una zona del carro para ver el detalle.";
+  }
+  $("homeTitle").textContent = t; $("homeSub").textContent = d;
+}
+ready = true; drawHome();
+
 async function exclusive(fn){                      // una sola lectura o borrado a la vez
   if (modBusy) return;
   modBusy = true; if (live) stopLive();
-  const bs = document.querySelectorAll("#tab-codes [data-need=conn]"); bs.forEach(b => b.disabled = true);
-  try { await fn(); } finally { modBusy = false; bs.forEach(b => b.disabled = !tx); }
+  $("car").classList.add("scanning"); drawHome();
+  const bs = document.querySelectorAll("#tab-codes [data-need=conn], #btnAll"); bs.forEach(b => b.disabled = true);
+  try { await fn(); } finally { modBusy = false; $("car").classList.remove("scanning"); busyZone(null); for (const k in modState) setZone(k, modState[k].cls, modState[k].text); drawHome(); bs.forEach(b => b.disabled = !tx); }
 }
 const cableLost = e => !tx || /^(No volvió|No hay|Estás)/.test(e.message);
-async function readOne(k){                         // devuelve false si se perdió el cable
+async function readOne(k){
+  busyZone(k);                         // devuelve false si se perdió el cable
   if (k === "dme") return readFaults();
   if (k === "otros") return scanModules();
   const raws = []; let g;
@@ -889,7 +1019,7 @@ async function readOne(k){                         // devuelve false si se perdi
 const readMod = k => exclusive(() => readOne(k));
 const readAll = () => exclusive(async () => {
   for (const k of ["dme", "abs", "ews", "gm", "ihka"]) {
-    $("allInfo").textContent = `Leyendo ${TABS.find(t => t[0] === k)[1]}…`;
+    $("allInfo").textContent = $("homeSub").textContent = `Leyendo ${TABS.find(t => t[0] === k)[1]}…`;
     if (!await readOne(k)) { $("allInfo").textContent = "✖ Se detuvo: revisa el cable y el contacto."; return; }
     await sleep(200);
   }
@@ -903,7 +1033,7 @@ async function readFaults(){
   const b = lost ? { list:[], complete:false, end:"sin conexión" } : await readMemory(0x14, raws);
   const grp = (title, m, svc) => ({ title, items: m.list.map(d => faultText(d, svc)), none: m.none,
     warn: m.complete ? "" : `Lectura incompleta: ${m.end}.${m.list.length ? "" : " Esto NO confirma que no haya fallas."}` });
-  showMod("dme", [grp("MEMORIA PRINCIPAL", a, 0x04), grp("MEMORIA SECUNDARIA", b, 0x14)], raws.join("\n"));
+  showMod("dme", [grp("Memoria principal", a, 0x04), grp("Memoria secundaria", b, 0x14)], raws.join("\n"));
   if (raws.length) saveHist("Motor", raws.join("\n  "));
   faultsRead = a.complete;
   return !lost;
@@ -1118,7 +1248,7 @@ async function toggleListen(){
   try { if (usb) { await t.setBaud(kwp ? 0x4120 : 0x4138); await t.setFormat(kwp ? 0 : 2); } }
   catch(e){ $("listenInfo").textContent = "✖ " + e.message; return; }
   listening = true; keepAwake(true); t.flush();
-  $("btnListen").textContent = "⏹ Detener"; $("listenOut").textContent = "—"; $("listenFmt").disabled = true;
+  $("btnListen").textContent = "Detener"; $("listenOut").textContent = "—"; $("listenFmt").disabled = true;
   while (listening && tx === t && buf.length < 20000) {
     const now = performance.now() - t0;
     for (const v of t.rx.splice(0)) buf.push({ v, t: now });
@@ -1132,7 +1262,7 @@ async function toggleListen(){
   $("listenInfo").textContent = !buf.length ? "No se oyó nada. Puede que los dos conectores no estén unidos entre sí."
     : r.valid ? `Listo: ${buf.length} bytes, ${r.valid} mensajes BMW reconocidos. Toca Copiar.`
     : `Se oyeron ${buf.length} bytes, pero ningún mensaje BMW. Copia el resultado y prueba con la otra velocidad.`;
-  $("btnListen").textContent = "👂 Empezar a escuchar"; $("listenFmt").disabled = false;
+  $("btnListen").textContent = "Empezar a escuchar"; $("listenFmt").disabled = false;
   if (usb && tx === t) { try { await t.setBaud(0x4138); await t.setFormat(2); } catch {} t.flush(); }
 }
 
@@ -1182,7 +1312,7 @@ function fullReport(){
 }
 for (const [id, name] of Object.entries(OUTPUTS)) if (!$(id).closest(".mpanel")) {   // los módulos ya traen su botón. Botones debajo de cada cuadro
   const bar = document.createElement("div"); bar.className = "copybar";
-  bar.innerHTML = `<button class="btn">📋 Copiar</button>` + (navigator.share ? `<button class="btn">↗ Compartir</button>` : "");
+  bar.innerHTML = `<button class="btn">Copiar</button>` + (navigator.share ? `<button class="btn">Compartir</button>` : "");
   const [c, sh] = bar.querySelectorAll("button");
   c.onclick = () => copyText(`${name}:\n${$(id).textContent}`);
   if (sh) sh.onclick = () => shareText(`${name}:\n${$(id).textContent}`);
@@ -1194,11 +1324,6 @@ for (const [id, name] of Object.entries(OUTPUTS)) if (!$(id).closest(".mpanel"))
    ===================================================================== */
 function trace(s){ if (!$("traceOn").checked) return; const t = $("trace"); t.textContent = (s + "\n" + t.textContent).slice(0, 6000); }
 function log(s, cls){ trace((cls === "err" ? "✖ " : "• ") + s); }
-document.querySelectorAll("nav button").forEach(b => b.onclick = () => {
-  document.querySelectorAll("nav button").forEach(x => x.classList.toggle("active", x === b));
-  document.querySelectorAll(".tab").forEach(t => t.classList.toggle("active", t.id === "tab-" + b.dataset.tab));
-  if (b.dataset.tab === "logs") listLogs();
-});
 </script>
 </body>
 </html>
