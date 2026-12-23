@@ -46,6 +46,17 @@
   .file { display:flex; gap:8px; align-items:center; padding:10px 0; border-bottom:1px solid var(--line); }
   .file:last-child { border-bottom:0; } .file .name { margin-right:auto; word-break:break-all; }
   .rec { color:var(--red); font-weight:700; }
+  .mods { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:12px; }
+  .mods button { font:inherit; flex:0 0 auto; min-height:44px; background:var(--card); color:var(--txt); border:1px solid var(--line); border-radius:12px; padding:9px 12px; font-size:14px; display:flex; align-items:center; gap:8px; }
+  .mods button.active { border-color:var(--acc); background:#10263d; font-weight:600; }
+  .badge { min-width:22px; padding:2px 6px; border-radius:11px; font-size:12px; font-weight:700; text-align:center; background:#333; color:var(--dim); }
+  .badge.bad { background:var(--red); color:#fff; } .badge.ok { background:var(--ok); color:#fff; } .badge.warn { background:var(--warn); color:#000; }
+  .mpanel { display:none; } .mpanel.active { display:block; }
+  .mgroup { font-size:13px; color:var(--dim); margin:14px 0 8px; font-weight:600; }
+  .fault { border:1px solid var(--line); border-left:4px solid var(--red); border-radius:10px; padding:10px 12px; margin-bottom:8px; background:#141416; }
+  .fault .c { font-family:ui-monospace, monospace; font-weight:700; color:#ffb4b6; margin-right:8px; } .fault .t { font-weight:600; }
+  .fault .d { color:var(--dim); font-size:13px; line-height:1.5; margin-top:4px; }
+  .okbox { margin-top:8px; border:1px solid var(--ok); background:#10251a; color:#a6e3c0; border-radius:10px; padding:10px 12px; font-size:14px; }
   .copybar { display:flex; gap:6px; justify-content:flex-end; margin-top:6px; }
   .copybar .btn { padding:6px 10px; font-size:13px; }
   .toast { position:fixed; left:50%; bottom:90px; transform:translateX(-50%); background:#30a46c; color:#fff; padding:10px 16px; border-radius:10px; font-size:14px; z-index:50; opacity:0; transition:opacity .2s; pointer-events:none; }
@@ -54,7 +65,7 @@
 </head>
 <body>
 <div class="top">
-  <h1>E36 Scanner · M44 / M5.2 <small style="color:var(--dim);font-weight:400;font-size:12px">v20</small></h1>
+  <h1>E36 Scanner · M44 / M5.2 <small style="color:var(--dim);font-weight:400;font-size:12px">v21</small></h1>
   <span id="connTxt">desconectado</span><div class="dot" id="dot"></div>
 </div>
 
@@ -118,24 +129,64 @@
 
 <!-- ================= CÓDIGOS ================= -->
 <section class="tab" id="tab-codes">
-  <div class="card">
-    <h2>Memoria de fallas</h2>
-    <div class="bar">
-      <button class="btn pri" onclick="readFaults()" data-need="conn">Leer códigos</button>
+  <div class="bar"><button class="btn" onclick="readAll()" data-need="conn">🔎 Leer todos los módulos</button>
+    <span class="hint" id="allInfo">Contacto puesto y carro detenido.</span></div>
+  <div class="mods" id="modChips"></div>
+  <div class="card mpanel active" id="mp-dme">
+    <h2>🔧 Motor (DME)</h2>
+    <p class="hint">Todo lo del motor: sensores, inyección, encendido, sondas, gases y vapores de gasolina.</p>
+    <div class="bar"><button class="btn pri" onclick="readMod('dme')" data-need="conn">Leer códigos</button>
       <button class="btn danger" onclick="clearFaults()" data-need="conn">Borrar códigos</button>
-    </div>
-    <div class="warnbox">⚠️ La <b>lectura</b> se comprobó en tu carro con los códigos 73 y 5F. El <b>borrado</b> (<span class="mono">05</span>) todavía no está comprobado, y puede reiniciar lo aprendido por la DME (mezcla y ralentí).</div>
-    <pre id="faultOut">—</pre>
-    <h2 style="margin-top:14px">Lecturas guardadas</h2>
-    <pre id="faultHist">—</pre>
+      <button class="btn" onclick="copyText(modText('dme'))">📋 Copiar</button></div>
+    <div class="hint" id="dmeInfo">Sin leer todavía.</div>
+    <div id="dmeRes" aria-live="polite"></div>
+    <details style="margin-top:12px"><summary>Datos técnicos</summary><pre id="dmeOut">—</pre></details>
   </div>
-  <div class="card">
-    <h2>Otros módulos: ABS, airbag, inmovilizador…</h2>
-    <p class="hint">Pregunta a cada módulo quién es y lee sus fallas. <b>Buscar solo lee.</b> El único borrado disponible aquí es el del ABS. Con el switch en contacto y el carro detenido. Tarda unos 20 segundos.</p>
-    <div class="bar"><button class="btn pri" id="btnMods" onclick="scanModules()" data-need="conn">🔎 Buscar módulos</button>
-      <button class="btn danger" id="btnAbs" onclick="clearAbs()" data-need="conn">Borrar códigos del ABS</button></div>
+  <div class="card mpanel" id="mp-abs">
+    <h2>🛞 ABS y control de tracción</h2>
+    <p class="hint">Sensores de las ruedas, bomba y válvulas del ABS, y mariposa del control de tracción (ASC).</p>
+    <div class="bar"><button class="btn pri" onclick="readMod('abs')" data-need="conn">Leer códigos</button>
+      <button class="btn danger" id="btnAbs" onclick="clearAbs()" data-need="conn">Borrar códigos</button>
+      <button class="btn" onclick="copyText(modText('abs'))">📋 Copiar</button></div>
+    <div class="hint" id="absInfo">Sin leer todavía.</div>
+    <div id="absRes" aria-live="polite"></div>
+    <details style="margin-top:12px"><summary>Datos técnicos</summary><pre id="absOut">—</pre></details>
+  </div>
+  <div class="card mpanel" id="mp-ews">
+    <h2>🔑 Inmovilizador (EWS)</h2>
+    <p class="hint">Reconoce la llave y autoriza el arranque. Solo lectura.</p>
+    <div class="bar"><button class="btn pri" onclick="readMod('ews')" data-need="conn">Leer códigos</button>
+      <button class="btn" onclick="copyText(modText('ews'))">📋 Copiar</button></div>
+    <div class="hint" id="ewsInfo">Sin leer todavía.</div>
+    <div id="ewsRes" aria-live="polite"></div>
+    <details style="margin-top:12px"><summary>Datos técnicos</summary><pre id="ewsOut">—</pre></details>
+  </div>
+  <div class="card mpanel" id="mp-gm">
+    <h2>🚪 Carrocería</h2>
+    <p class="hint">Cierre central, vidrios eléctricos, luces interiores y alarma. Solo lectura.</p>
+    <div class="bar"><button class="btn pri" onclick="readMod('gm')" data-need="conn">Leer códigos</button>
+      <button class="btn" onclick="copyText(modText('gm'))">📋 Copiar</button></div>
+    <div class="hint" id="gmInfo">Sin leer todavía.</div>
+    <div id="gmRes" aria-live="polite"></div>
+    <details style="margin-top:12px"><summary>Datos técnicos</summary><pre id="gmOut">—</pre></details>
+  </div>
+  <div class="card mpanel" id="mp-ihka">
+    <h2>❄️ Clima</h2>
+    <p class="hint">Aire acondicionado y calefacción. Solo lectura.</p>
+    <div class="bar"><button class="btn pri" onclick="readMod('ihka')" data-need="conn">Leer códigos</button>
+      <button class="btn" onclick="copyText(modText('ihka'))">📋 Copiar</button></div>
+    <div class="hint" id="ihkaInfo">Sin leer todavía.</div>
+    <div id="ihkaRes" aria-live="polite"></div>
+    <details style="margin-top:12px"><summary>Datos técnicos</summary><pre id="ihkaOut">—</pre></details>
+  </div>
+  <div class="card mpanel" id="mp-otros">
+    <h2>🔎 Otros módulos</h2>
+    <p class="hint">Busca los que hasta ahora no han contestado en tu carro: airbag, tablero, transmisión y otros. <b>Solo lectura.</b></p>
+    <div class="bar"><button class="btn pri" id="btnMods" onclick="readMod('otros')" data-need="conn">Buscar</button>
+      <button class="btn" onclick="copyText(modText('otros'))">📋 Copiar</button></div>
     <pre id="modOut">—</pre>
   </div>
+  <details class="card"><summary>Lecturas guardadas</summary><pre id="faultHist" style="margin-top:10px">—</pre></details>
 </section>
 
 <!-- ================= CONSOLA ================= -->
@@ -786,26 +837,80 @@ async function readMemory(svc, raws){
   } catch(e){ end = e.message; }
   return { list, complete, end, none };
 }
-async function readFaults(){
-  const out = $("faultOut"), raws = [];
-  if (live) stopLive();
-  out.textContent = "Leyendo…";
-  const a = await readMemory(0x04, raws);
-  const b = tx ? await readMemory(0x14, raws) : { list:[], complete:false, end:"sin conexión" };
-  const part = (title, m, svc) => `${title}\n` + (m.list.length ? m.list.map(d => "  " + faultText(d, svc)).join("\n") : m.none ? "  Sin fallas." : "  No se pudo leer. Esto NO confirma que no haya fallas.")
-    + (m.complete ? "" : `\n  ⚠ Lectura incompleta: ${m.end}`);
-  out.textContent = [part("MEMORIA PRINCIPAL", a, 0x04), part("MEMORIA SECUNDARIA", b, 0x14), "Respuestas de la DME:\n" + raws.join("\n")].join("\n\n");
-  if (raws.length) {
-    const h = JSON.parse(localStorage.getItem("e36faults") || "[]");
-    h.unshift({ t: new Date().toLocaleString() + (tx instanceof SimTransport ? " (simulador)" : ""), raw: raws.join("\n  ") });
-    localStorage.setItem("e36faults", JSON.stringify(h.slice(0, 30)));
-    showFaultHist();
+function saveHist(label, raw){
+  const h = JSON.parse(localStorage.getItem("e36faults") || "[]");
+  h.unshift({ t: `${new Date().toLocaleString()} · ${label}${tx instanceof SimTransport ? " (simulador)" : ""}`, raw });
+  localStorage.setItem("e36faults", JSON.stringify(h.slice(0, 60)));
+  showFaultHist();
+}
+/* ---------- Presentación por módulo ---------- */
+const TABS = [["dme","🔧 Motor"],["abs","🛞 ABS y tracción"],["ews","🔑 Inmovilizador"],["gm","🚪 Carrocería"],["ihka","❄️ Clima"],["otros","🔎 Otros"]];
+const ADDR = { abs:0x56, ews:0x44, gm:0x00, ihka:0x5B };
+$("modChips").innerHTML = TABS.map(([k, n], i) => `<button id="chip-${k}" class="${i ? "" : "active"}" onclick="pickMod('${k}')">${n}${k === "otros" ? "" : `<span class="badge" id="badge-${k}">–</span>`}</button>`).join("");
+function pickMod(k){
+  for (const [x] of TABS) { $("chip-" + x).classList.toggle("active", x === k); $("mp-" + x).classList.toggle("active", x === k); }
+}
+const modText = k => k === "otros" ? "Otros módulos:\n" + $("modOut").textContent
+  : `${TABS.find(t => t[0] === k)[1]}\n${$(k + "Info").textContent}\n${$(k + "Out").textContent}`;
+/* groups: [{ title, items:[texto], none:bool, warn:texto (lectura dudosa), note:texto (aviso) }]. Una lectura incompleta nunca se muestra como "sin fallas". */
+function showMod(k, groups, raw){
+  const codes = new Set(groups.flatMap(g => g.items.map(t => t.slice(0, 2)))), bad = groups.some(g => g.warn), b = $("badge-" + k);
+  b.textContent = codes.size ? codes.size + (bad ? "?" : "") : bad ? "?" : "✓";
+  b.className = "badge " + (codes.size ? (k === "ews" ? "warn" : "bad") : /* registros del EWS: suelen ser informativos */ bad ? "warn" : "ok");
+  const time = `Leído: ${new Date().toLocaleTimeString()}${tx instanceof SimTransport ? " (simulador)" : ""}`;
+  $(k + "Info").textContent = time;
+  $(k + "Res").innerHTML = groups.map(g => (g.title ? `<div class="mgroup">${esc(g.title)}</div>` : "")
+    + g.items.map(t => { const [h, ...d] = t.split("\n"); return `<div class="fault"><span class="c">${esc(h.slice(0, 2))}</span><span class="t">${esc(h.slice(2).trim())}</span>${d.length ? `<div class="d">${d.map(x => esc(x.trim())).join("<br>")}</div>` : ""}</div>`; }).join("")
+    + (g.none ? '<div class="okbox">✔ Sin fallas guardadas.</div>' : "")
+    + (g.note || g.warn ? `<div class="warnbox">⚠️ ${esc(g.note || g.warn)}</div>` : "")).join("");
+  $(k + "Out").textContent = groups.map(g => (g.title ? g.title + "\n" : "") + [...g.items.map(t => "  " + t), g.none ? "  Sin fallas." : "", g.note || g.warn ? "  ⚠ " + (g.note || g.warn) : ""].filter(Boolean).join("\n")).join("\n\n") + "\n\nRespuestas:\n" + (raw || "(ninguna)");
+}
+const esc = t => String(t).replace(/[&<>"]/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;" }[c]));
+let modBusy = false;
+async function exclusive(fn){                      // una sola lectura o borrado a la vez
+  if (modBusy) return;
+  modBusy = true; if (live) stopLive();
+  const bs = document.querySelectorAll("#tab-codes [data-need=conn]"); bs.forEach(b => b.disabled = true);
+  try { await fn(); } finally { modBusy = false; bs.forEach(b => b.disabled = !tx); }
+}
+const cableLost = e => !tx || /^(No volvió|No hay|Estás)/.test(e.message);
+async function readOne(k){                         // devuelve false si se perdió el cable
+  if (k === "dme") return readFaults();
+  if (k === "otros") return scanModules();
+  const raws = []; let g;
+  $(k + "Info").textContent = "Leyendo…";
+  let lost = false;
+  try { g = await readModuleFaults(ADDR[k], raws); }
+  catch(e){ lost = cableLost(e); g = { items:[], warn: lost ? e.message : `No se pudo leer (${e.message}). Esto NO confirma que no haya fallas.` }; }
+  showMod(k, [g], raws.join("\n"));
+  if (raws.length) saveHist(TABS.find(t => t[0] === k)[1], raws.join("\n  "));
+  return !lost;
+}
+const readMod = k => exclusive(() => readOne(k));
+const readAll = () => exclusive(async () => {
+  for (const k of ["dme", "abs", "ews", "gm", "ihka"]) {
+    $("allInfo").textContent = `Leyendo ${TABS.find(t => t[0] === k)[1]}…`;
+    if (!await readOne(k)) { $("allInfo").textContent = "✖ Se detuvo: revisa el cable y el contacto."; return; }
+    await sleep(200);
   }
+  $("allInfo").textContent = "Listo. Toca cada módulo para ver el detalle.";
+});
+async function readFaults(){
+  const raws = [];
+  $("dmeInfo").textContent = "Leyendo…";
+  const a = await readMemory(0x04, raws);
+  const lost = !tx || /^No (volvió|hay)/.test(a.end);
+  const b = lost ? { list:[], complete:false, end:"sin conexión" } : await readMemory(0x14, raws);
+  const grp = (title, m, svc) => ({ title, items: m.list.map(d => faultText(d, svc)), none: m.none,
+    warn: m.complete ? "" : `Lectura incompleta: ${m.end}.${m.list.length ? "" : " Esto NO confirma que no haya fallas."}` });
+  showMod("dme", [grp("MEMORIA PRINCIPAL", a, 0x04), grp("MEMORIA SECUNDARIA", b, 0x14)], raws.join("\n"));
+  if (raws.length) saveHist("Motor", raws.join("\n  "));
   faultsRead = a.complete;
+  return !lost;
 }
 /* Otros módulos: solo identificación (00) y lectura de fallas (04). La búsqueda nunca envía 05. */
-const MODULES = [[0x56,"ABS / control de tracción"],[0x36,"ABS (versión antigua)"],[0xA4,"Airbag (SRS)"],[0x44,"Inmovilizador (EWS)"],[0x80,"Tablero de instrumentos"],
-  [0x32,"Transmisión automática"],[0x00,"Módulo de carrocería / cierre"],[0x59,"Clima (manual)"],[0x5B,"Clima (automático)"],[0xCD,"Computadora de a bordo"]];
+const MODULES = [[0x36,"ABS (versión antigua)"],[0xA4,"Airbag (SRS)"],[0x80,"Tablero de instrumentos"],
+  [0x32,"Transmisión automática"],[0x59,"Clima (manual)"],[0xCD,"Computadora de a bordo"]];
 /* Lectura de fallas de cada módulo (siempre servicio 04).
    EWS y carrocería: 04 00 → cantidad (carrocería añade semana y año del último borrado); 04 01 → registros.
    ABS/ASC: 04 01 devuelve todo junto, 3 bytes por falla: [código][2 bytes sin confirmar]. */
@@ -866,43 +971,39 @@ function ewsName(c){
   return { 0x0F:"Reinicio por corte de corriente", 0x1F:"Reinicio interno (reloj)", 0x2F:"Reinicio interno (watchdog)", 0x3F:"Reinicio interno (instrucción inválida)", 0x7F:"Interrupción interna", 0xFF:"Reinicio general",
            0x0E:"Código variable del motor (DME) dañado", 0x1E:"Código variable del motor (DME) perdido" }[c] || "código que no está en la tabla";
 }
-async function readModuleFaults(addr, show){
-  const ask = async cmd => { const r = await ds2(cmd, 2500, addr); show(`   ${hex(cmd)} → ${hex(r.raw)}  ${r.statusText}`); await sleep(120); return r; };
-  if (addr === 0x44 || addr === 0x00) {
-    const r = await ask([4, 0]);
-    if (r.status !== 0xA0 || !r.data.length) return;
-    const n = r.data[0];
-    show(n ? `   Registros guardados: ${n}` : "   Sin fallas guardadas.");
-    if (!n) return;
-    const e = await ask([4, 1]);                               // [cantidad] + [código][info] por registro (visto en un EWS real)
-    if (e.status !== 0xA0 || addr !== 0x44) return;
-    const b = e.data.slice(1);
-    if (e.data[0] !== n || b.length !== 2 * n) { show("   (formato no reconocido)"); return; }
-    for (let k = 0; k < b.length; k += 2) show(`      ${hex([b[k]])}  ${ewsName(b[k])} · veces: ${b[k+1] & 0x1F}`);
-    return;
-  }
-  if (addr === 0x56) {
-    const r = await ask([4, 1]);
-    if (r.status !== 0xA0) return;
-    if (r.data.every(x => !x)) { show("   Sin fallas guardadas."); return; }
-    if (r.data.length % 3) { show("   (formato no reconocido)"); return; }
-    for (let k = 0; k < r.data.length; k += 3) if (r.data[k]) show(`      ${hex([r.data[k]])}  ${ABS_FAULTS[r.data[k]] || "código que no está en la tabla"}`);
-    return;
-  }
-  for (const cmd of [[4],[4,1],[4,0]]) {
+/* Devuelve { items, none, warn }. Primero se identifica el módulo (00); solo se reintentan lecturas. */
+async function readModuleFaults(addr, raws){
+  const ask = async cmd => { const r = await ds2(cmd, 2500, addr); raws.push(`${hex(cmd)} → ${hex(r.raw)}  ${r.statusText}`); await sleep(150); return r; };
+  const odd = (items = []) => ({ items, warn: "El módulo contestó algo que todavía no sé traducir. Copia el resultado y mándalo." });
+  for (let k = 0; ; k++) {
     try {
-      const r = await ask(cmd);
-      if (r.status !== 0xA0) continue;
-      if (addr === 0x5B && r.data.length === 1 && r.data[0] === 0) show("   Sin fallas guardadas.");
-      return;
-    } catch(e){ if (!tx || e.message.startsWith("No volvió")) throw e; show(`   ${hex(cmd)} → ${e.message}`); }
+      await sleep(k ? 700 : 150);
+      await ask([0]);
+      if (addr === 0x56) {
+        const r = await ask([4, 1]);
+        if (r.status !== 0xA0 || r.data.length % 3) return odd();
+        const c = absList(r.data);
+        return { items: c.map(absText), none: !c.length };
+      }
+      if (addr === 0x44 || addr === 0x00) {
+        const r = await ask([4, 0]);
+        if (r.status !== 0xA0 || !r.data.length) return odd();
+        const n = r.data[0];
+        if (!n) return { items:[], none:true };
+        const e = await ask([4, 1]), b = e.data.slice(1);      // EWS: [cantidad] + [código][info] por registro
+        if (addr !== 0x44 || e.status !== 0xA0 || e.data[0] !== n || b.length !== 2 * n) return odd();
+        const items = []; for (let i = 0; i < b.length; i += 2) items.push(`${hex([b[i]])}  ${ewsName(b[i])}\n    Veces: ${b[i+1] & 0x1F}`);
+        return { items };
+      }
+      const r = await ask([4]);
+      return r.status === 0xA0 && r.data.length === 1 && r.data[0] === 0 ? { items:[], none:true } : odd();
+    } catch(e){ if (k >= 2 || cableLost(e) || e.message !== "no contestó") throw e; raws.push(`(no contestó, reintento ${k + 1})`); }
   }
 }
 async function scanModules(){
-  const out = $("modOut"), btn = $("btnMods"), lines = [], silent = []; let found = 0, aborted = "";
-  if (live) stopLive();
+  const out = $("modOut"), lines = [], silent = []; let found = 0, aborted = "";
   const show = l => { lines.push(l); out.textContent = lines.join("\n"); };
-  btn.disabled = true; out.textContent = "Buscando…";
+  out.textContent = "Buscando…";
   for (const [addr, name] of MODULES) {
     let id;
     try { id = await ds2([0x00], 800, addr); }
@@ -914,21 +1015,31 @@ async function scanModules(){
     found++;
     show(`✔ ${name} (${hex([addr])})\n   Identificación: ${hex(id.raw)}\n   Texto: ${String.fromCharCode(...id.data.map(b => b >= 32 && b < 127 ? b : 46))}`);
     await sleep(150);
-    show("   Fallas:");
-    try { await readModuleFaults(addr, show); } catch(e){ if (!tx || e.message.startsWith("No volvió")) { aborted = e.message; break; } show("   " + e.message); }
+    show("   Fallas (sin traducir):");
+    try {
+      for (const cmd of [[4],[4,1],[4,0]]) {
+        let r = null;
+        try { r = await ds2(cmd, 2500, addr); show(`   ${hex(cmd)} → ${hex(r.raw)}  ${r.statusText}`); }
+        catch(e){ if (cableLost(e)) throw e; show(`   ${hex(cmd)} → ${e.message}`); }
+        if (r && r.status === 0xA0) break;
+        await sleep(150);
+      }
+    } catch(e){ aborted = e.message; break; }
     show("");
     await sleep(150);
   }
   if (silent.length) show("Sin respuesta: " + silent.join(", ") + ".\nEso no significa que estén bien ni que no existan.");
   show(aborted ? "\n✖ Búsqueda interrumpida: " + aborted : `\nMódulos que contestaron: ${found}`);
-  btn.disabled = !tx;
+  return !aborted;
 }
 /* Borra solo las fallas del ABS/ASC (56 04 05 57): lee, guarda copia, confirma, borra y vuelve a leer. */
 const absList = d => { const c = []; for (let k = 0; k < d.length; k += 3) if (d[k]) c.push(d[k]); return c; };
-async function clearAbs(){
-  const out = $("modOut"), btn = $("btnAbs"), lines = [];
-  const show = l => { lines.push(l); out.textContent = lines.join("\n"); };
-  const names = c => c.map(x => `   ${hex([x])}  ${ABS_FAULTS[x] || "código que no está en la tabla"}`).join("\n") || "   (ninguno)";
+const absText = x => `${hex([x])}  ${ABS_FAULTS[x] || "Código que no está en la tabla"}`;
+const clearAbs = () => exclusive(clearAbsNow);
+async function clearAbsNow(){
+  const raws = [];
+  const names = c => c.map(x => "   " + absText(x)).join("\n") || "   (ninguno)";
+  const finish = (codes, note) => { showMod("abs", [{ items: codes.map(absText), none: !codes.length, note: codes.length ? note : "" }], raws.join("\n")); $("absInfo").textContent += " · " + (codes.length ? "ver aviso abajo" : note); };
   const read = async () => {                                 // primero se identifica (00) y luego se leen las fallas; hasta 3 intentos
     let r;
     for (let k = 0; ; k++) {
@@ -937,34 +1048,38 @@ async function clearAbs(){
     }
     if (r.status !== 0xA0 || r.data.length % 3) throw new Error("respuesta no reconocida: " + hex(r.raw)); return r;
   };
-  if (live) stopLive();
-  btn.disabled = true; out.textContent = "Leyendo el ABS…"; let sent = false;
+  $("absInfo").textContent = "Leyendo el ABS…"; let sent = false;
   try {
     const a = await read(), before = absList(a.data);
-    show("ABS, antes de borrar:\n" + names(before));
-    if (!before.length) { show("No hay nada que borrar."); return; }
-    const h = JSON.parse(localStorage.getItem("e36faults") || "[]");
-    h.unshift({ t: new Date().toLocaleString() + " · ABS antes de borrar" + (tx instanceof SimTransport ? " (simulador)" : ""), raw: hex(a.raw) });
-    localStorage.setItem("e36faults", JSON.stringify(h.slice(0, 30))); showFaultHist();
-    if (!confirm("¿Borrar los códigos del ABS / control de tracción?\n\n" + names(before) + "\n\nMotor apagado, contacto puesto y carro detenido. Borrar no repara nada: si la falla sigue, el código vuelve.")) { show("\nCancelado: no se borró nada."); return; }
+    raws.push("antes: " + hex(a.raw));
+    if (!before.length) { finish([], "no hay nada que borrar"); return; }
+    saveHist("ABS antes de borrar", hex(a.raw));
+    if (!confirm("¿Borrar los códigos del ABS / control de tracción?\n\n" + names(before) + "\n\nMotor apagado, contacto puesto y carro detenido. Borrar no repara nada: si la falla sigue, el código vuelve.")) { finish(before, "Cancelado: no se borró nada."); return; }
     if (absList((await read()).data).join() !== before.join()) throw new Error("los códigos cambiaron mientras confirmabas; vuelve a intentarlo");
     await sleep(150); sent = true;                            // el 05 se envía una sola vez, nunca se reintenta
     const r = await ds2([5], 4000, 0x56);
-    show(`\nBorrado → ${hex(r.raw)}  ${r.statusText}`);
+    raws.push(`borrado: ${hex(r.raw)}  ${r.statusText}`);
     await sleep(800);
-    const after = absList((await read()).data);
-    show("\nABS, después de borrar:\n" + names(after));
-    show(after.length ? "\n⚠ Quedaron códigos: el módulo no los borró o la falla está presente ahora." : "\n✔ Memoria del ABS vacía. Vuelve a leer después de manejar un poco.");
-  } catch(e){ show("\n✖ " + e.message + (sent ? "\nNo se pudo confirmar el borrado. Toca «Buscar módulos» para ver cómo quedó." : "\nNo se borró nada.")); }
-  finally { btn.disabled = !tx; }
+    const z = await read(), after = absList(z.data);
+    raws.push("después: " + hex(z.raw));
+    finish(after, after.length ? "Quedaron códigos: el módulo no los borró o la falla sigue presente." : "borrado ✔");
+  } catch(e){
+    const m = "✖ " + e.message + (sent ? ". No se pudo confirmar el borrado: vuelve a leer." : ". No se borró nada.");
+    showMod("abs", [{ items:[], warn:m }], raws.join("\n"));
+  }
 }
-async function clearFaults(){
-  if (!faultsRead) { $("faultOut").textContent = "Primero toca «Leer códigos». Así queda guardado lo que había antes de borrar."; return; }
-  if (!confirm("¿Borrar la memoria de fallas de la DME?\n\nTambién puede reiniciar lo aprendido (mezcla y ralentí). Hazlo con el motor apagado y el switch en contacto.")) return;
+const clearFaults = () => exclusive(async () => {
+  const info = $("dmeInfo");
+  if (!faultsRead) { info.textContent = "Primero toca «Leer códigos». Así queda guardado lo que había antes de borrar."; return; }
+  if (!confirm("¿Borrar los códigos del motor?\n\nTambién puede reiniciar lo aprendido (mezcla y ralentí). Hazlo con el motor apagado y el contacto puesto.")) return;
   if (!confirm("¿Seguro? Esta acción no se puede deshacer.")) return;
-  try { const r = await ds2([0x05], 3000); $("faultOut").textContent = `Borrado → estado: ${r.statusText}\n${hex(r.raw)}\n\nVuelve a leer para confirmar.`; }
-  catch(e){ $("faultOut").textContent = "✖ " + e.message; }
-}
+  let r;
+  try { faultsRead = false; r = await ds2([0x05], 3000); }
+  catch(e){ info.textContent = "✖ " + e.message + ". No se pudo confirmar el borrado: vuelve a leer."; return; }
+  await sleep(800);
+  await readFaults();
+  info.textContent += ` · después de borrar (respuesta: ${r.statusText})`;
+});
 
 /* =====================================================================
    Modo escucha: solo recibe. Separa tramas DS2 válidas (largo + XOR) del resto.
@@ -1042,7 +1157,7 @@ showFaultHist();
    Copiar / compartir resultados (para mandarlos al chat)
    ===================================================================== */
 const OUTPUTS = { identOut:"Identificación", cableOut:"Prueba / autodiagnóstico", trace:"Registro de comunicación",
-                  rawLive:"Bytes en vivo", faultOut:"Códigos", modOut:"Otros módulos", faultHist:"Lecturas de códigos guardadas", consoleOut:"Consola", listenOut:"Escucha de otro escáner" };
+                  rawLive:"Bytes en vivo", dmeOut:"Códigos del motor", absOut:"Códigos del ABS y tracción", ewsOut:"Códigos del inmovilizador", gmOut:"Códigos de carrocería", ihkaOut:"Códigos del clima", modOut:"Otros módulos", faultHist:"Lecturas de códigos guardadas", consoleOut:"Consola", listenOut:"Escucha de otro escáner" };
 function toast(msg){ const t = $("toast"); t.textContent = msg; t.classList.add("show"); setTimeout(() => t.classList.remove("show"), 1800); }
 async function copyText(text, msg = "Copiado ✔"){
   try { await navigator.clipboard.writeText(text); }
@@ -1065,7 +1180,7 @@ function fullReport(){
   }
   return r;
 }
-for (const [id, name] of Object.entries(OUTPUTS)) {          // botones debajo de cada cuadro
+for (const [id, name] of Object.entries(OUTPUTS)) if (!$(id).closest(".mpanel")) {   // los módulos ya traen su botón. Botones debajo de cada cuadro
   const bar = document.createElement("div"); bar.className = "copybar";
   bar.innerHTML = `<button class="btn">📋 Copiar</button>` + (navigator.share ? `<button class="btn">↗ Compartir</button>` : "");
   const [c, sh] = bar.querySelectorAll("button");
