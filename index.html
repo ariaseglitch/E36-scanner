@@ -54,7 +54,7 @@
 </head>
 <body>
 <div class="top">
-  <h1>E36 Scanner · M44 / M5.2 <small style="color:var(--dim);font-weight:400;font-size:12px">v18</small></h1>
+  <h1>E36 Scanner · M44 / M5.2 <small style="color:var(--dim);font-weight:400;font-size:12px">v19</small></h1>
   <span id="connTxt">desconectado</span><div class="dot" id="dot"></div>
 </div>
 
@@ -761,11 +761,19 @@ function faultText(rec, svc){
   return out.join("\n");
 }
 const REC_LEN = { 0x04:24, 0x14:28 };
+/* Lectura con pausa previa y hasta 2 reintentos si no contesta (solo para comandos de lectura) */
+async function readRetry(cmd, raws){
+  for (let k = 0; ; k++) {
+    await sleep(k ? 600 : 200);
+    try { return await ds2(cmd, 3000); }
+    catch(e){ if (k >= 2 || !tx || !e.message.startsWith("La DME no respondió")) throw e; raws.push(`${hex(cmd)} → no contestó, reintento ${k + 1}`); }
+  }
+}
 async function readMemory(svc, raws){
   const list = [], L = REC_LEN[svc]; let complete = false, end = "demasiadas respuestas", none = false, n = 1;
   try {
     for (let q = 0; q < 20; q++) {
-      const r = await ds2([svc, n], 3000);
+      const r = await readRetry([svc, n], raws);
       raws.push(`${hex([svc, n])} → ${hex(r.raw)}`);
       if (r.status !== 0xA0) { end = r.statusText; break; }
       const total = r.data[0], body = r.data.slice(1);
