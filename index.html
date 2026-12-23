@@ -54,7 +54,7 @@
 </head>
 <body>
 <div class="top">
-  <h1>E36 Scanner · M44 / M5.2 <small style="color:var(--dim);font-weight:400;font-size:12px">v16</small></h1>
+  <h1>E36 Scanner · M44 / M5.2 <small style="color:var(--dim);font-weight:400;font-size:12px">v17</small></h1>
   <span id="connTxt">desconectado</span><div class="dot" id="dot"></div>
 </div>
 
@@ -799,7 +799,58 @@ const MODULES = [[0x56,"ABS / control de tracción"],[0x36,"ABS (versión antigu
   [0x32,"Transmisión automática"],[0x00,"Módulo de carrocería / cierre"],[0x59,"Clima (manual)"],[0x5B,"Clima (automático)"],[0xCD,"Computadora de a bordo"]];
 /* Lectura de fallas de cada módulo (siempre servicio 04).
    EWS y carrocería: 04 00 → cantidad (carrocería añade semana y año del último borrado); 04 01 → registros.
-   ABS MK20: 04 01 devuelve todo junto; el formato del registro está sin confirmar. */
+   ABS/ASC: 04 01 devuelve todo junto, 3 bytes por falla: [código][2 bytes sin confirmar]. */
+/* ABS/ASC del E36 M44 US (descripción BMW ASC4GUS). Comprobado contra otro escáner: 66, 78 y 93. */
+const ABS_FAULTS = {
+  0x11:"Sensor de velocidad rueda delantera izquierda: señal",
+  0x12:"Sensor de velocidad rueda delantera izquierda: cable o continuidad",
+  0x14:"Sensor de velocidad rueda delantera izquierda: sin señal al arrancar",
+  0x15:"Rueda delantera izquierda: sensor o válvula de salida del ABS",
+  0x21:"Sensor de velocidad rueda delantera derecha: señal",
+  0x22:"Sensor de velocidad rueda delantera derecha: cable o continuidad",
+  0x24:"Sensor de velocidad rueda delantera derecha: sin señal al arrancar",
+  0x25:"Rueda delantera derecha: sensor o válvula de salida del ABS",
+  0x31:"Sensor de velocidad rueda trasera izquierda: señal",
+  0x32:"Sensor de velocidad rueda trasera izquierda: cable o continuidad",
+  0x34:"Sensor de velocidad rueda trasera izquierda: sin señal al arrancar",
+  0x35:"Rueda trasera izquierda: sensor o válvula de salida del ABS",
+  0x41:"Sensor de velocidad rueda trasera derecha: señal",
+  0x42:"Sensor de velocidad rueda trasera derecha: cable o continuidad",
+  0x44:"Sensor de velocidad rueda trasera derecha: sin señal al arrancar",
+  0x45:"Rueda trasera derecha: sensor o válvula de salida del ABS",
+  0x51:"Válvula de entrada del ABS, rueda delantera izquierda",
+  0x52:"Válvula de entrada del ABS, rueda delantera derecha",
+  0x53:"Válvula de entrada del ABS, rueda trasera izquierda",
+  0x54:"Válvula de entrada del ABS, rueda trasera derecha",
+  0x55:"Válvula de salida del ABS, rueda delantera izquierda",
+  0x56:"Válvula de salida del ABS, rueda delantera derecha",
+  0x57:"Válvula de salida del ABS, rueda trasera izquierda",
+  0x58:"Válvula de salida del ABS, rueda trasera derecha",
+  0x61:"Válvula especial del control de tracción",
+  0x62:"Falla interna del módulo",
+  0x63:"Mariposa del control de tracción: sensor de posición",
+  0x64:"Mariposa del control de tracción: motor",
+  0x65:"Mariposa del control de tracción: mecanismo",
+  0x66:"Mariposa del control de tracción: mecanismo",
+  0x67:"Interruptor de la luz de freno",
+  0x68:"Relé del motor de la bomba del ABS",
+  0x71:"Motor de la bomba, bloque de válvulas o cableado",
+  0x73:"Falla del módulo ABS",
+  0x76:"Sensores de velocidad, sus cables o el módulo",
+  0x78:"Voltaje del carro mayor a 16.5 V",
+  0x81:"Relé principal dentro del módulo",
+  0x82:"Falla de voltaje",
+  0x83:"Fuga de corriente en las válvulas",
+  0x85:"Sobrevoltaje en bobina de válvula",
+  0x91:"Falla interna del módulo",
+  0x92:"Falla de la red CAN",
+  0x93:"Sin comunicación CAN",
+  0x94:"CAN: RPM del motor",
+  0x95:"CAN: el motor (DME) no contesta",
+  0x96:"CAN: la transmisión no contesta",
+  0x97:"Error de codificación",
+  0x98:"Botón del control de tracción (ASC)",
+};
 function ewsName(c){
   const k = c >> 4, t = ["identificación incorrecta","contraseña incorrecta","código variable incorrecto","tolerancia del código variable ampliada","error de comunicación con la antena de la llave"][c & 15];
   if (t && k <= 9) return `Llave n.º ${k}: ${t}`;
@@ -821,7 +872,14 @@ async function readModuleFaults(addr, show){
     for (let k = 0; k < b.length; k += 2) show(`      ${hex([b[k]])}  ${ewsName(b[k])} · veces: ${b[k+1] & 0x1F}`);
     return;
   }
-  if (addr === 0x56) { await ask([4, 1]); show("   (todavía no sé traducir esta respuesta del ABS)"); return; }
+  if (addr === 0x56) {
+    const r = await ask([4, 1]);
+    if (r.status !== 0xA0) return;
+    if (r.data.every(x => !x)) { show("   Sin fallas guardadas."); return; }
+    if (r.data.length % 3) { show("   (formato no reconocido)"); return; }
+    for (let k = 0; k < r.data.length; k += 3) if (r.data[k]) show(`      ${hex([r.data[k]])}  ${ABS_FAULTS[r.data[k]] || "código que no está en la tabla"}`);
+    return;
+  }
   for (const cmd of [[4],[4,1],[4,0]]) {
     try {
       const r = await ask(cmd);
