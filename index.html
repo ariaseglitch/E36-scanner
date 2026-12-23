@@ -54,7 +54,7 @@
 </head>
 <body>
 <div class="top">
-  <h1>E36 Scanner · M44 / M5.2 <small style="color:var(--dim);font-weight:400;font-size:12px">v13</small></h1>
+  <h1>E36 Scanner · M44 / M5.2 <small style="color:var(--dim);font-weight:400;font-size:12px">v14</small></h1>
   <span id="connTxt">desconectado</span><div class="dot" id="dot"></div>
 </div>
 
@@ -124,7 +124,7 @@
       <button class="btn pri" onclick="readFaults()" data-need="conn">Leer códigos</button>
       <button class="btn danger" onclick="clearFaults()" data-need="conn">Borrar códigos</button>
     </div>
-    <div class="warnbox">⚠️ La <b>lectura</b> se comprobó en tu carro con el código 73. El <b>borrado</b> (<span class="mono">05</span>) todavía no está comprobado, y puede reiniciar lo aprendido por la DME (mezcla y ralentí).</div>
+    <div class="warnbox">⚠️ La <b>lectura</b> se comprobó en tu carro con los códigos 73 y 5F. El <b>borrado</b> (<span class="mono">05</span>) todavía no está comprobado, y puede reiniciar lo aprendido por la DME (mezcla y ralentí).</div>
     <pre id="faultOut">—</pre>
     <h2 style="margin-top:14px">Lecturas guardadas</h2>
     <pre id="faultHist">—</pre>
@@ -296,7 +296,7 @@ class SimTransport {
     let data;
     if (cmd[0] === 0x00) data = [...new TextEncoder().encode("1430844SIM5.2")];
     else if (cmd[0] === 0x0B && cmd[1] === 0x03) data = this.status();
-    else if (cmd[0] === 0x14) data = cmd[1] === 1 ? [1, 0x5F, 0x90, 0x02, 0x28, 0, 0, 0, 0, 0] : [1, 0];
+    else if (cmd[0] === 0x14) data = cmd[1] === 1 ? [1, 0x5F, 0x52, 0, 0x41, 0xFF, 0x44, 1, 0x2E, 0x31, 0x89, 0x89, 0x4E, 1, ...new Array(15).fill(0xFE)] : [1, 0];
     else if (cmd[0] === 0x04) {
       const f = this.faults[(cmd[1] || 0) - 1];
       if (cmd.length === 1) data = [1, 0];
@@ -626,7 +626,10 @@ function showFaultHist(){
 }
 /* Tabla de la DME M5.2 del M44 (descripción BMW DM524DS0): código → [nombre, condición 1, 2, 3].
    04 n = falla n de la memoria principal; 14 n = falla n de la memoria secundaria ("shadow").
-   Datos: [cantidad][código][tipo][veces][contador] + 4 bloques de [cond1][cond2][cond3][contador 16 bits] */
+   Datos: [cantidad] y un registro por falla (una respuesta puede traer varios), comprobado en un M5.2 real:
+   principal,  24 bytes: [código][tipo][veces][contador] + 4 momentos
+   secundaria, 28 bytes: [código][4 bytes sin confirmar + 1][veces][contador] + 4 momentos
+   momento = [cond1][cond2][cond3][contador 16 bits]; FE en todo = vacío */
 const FAULTS = {
   0x02:["Etapa de cambio del circuito de combustible",1,5,2],
   0x04:["Calefacción sonda lambda antes del catalizador, banco 2",5,2,1],
@@ -742,28 +745,33 @@ function faultType(b){
   if (b & 0x10) t.push("enciende Check Engine");
   return t.join(", ");
 }
-function faultText(d, full){
-  const c = d[1], f = FAULTS[c], out = [`${hex([c])}  ${f ? f[0] : "Código que no está en la tabla"}`];
-  if (!full || d.length !== 25) return out[0];
-  out.push(`    Tipo: ${faultType(d[2])}`, `    Veces: ${d[3]}`);
+function faultText(rec, svc){
+  const c = rec[0], f = FAULTS[c], out = [`${hex([c])}  ${f ? f[0] : "Código que no está en la tabla"}`], main = svc === 0x04;
+  if (rec.length !== REC_LEN[svc]) return out[0] + "  (detalle no reconocido)";
+  if (main) out.push(`    Tipo: ${faultType(rec[1])}`);
+  out.push(`    Veces: ${rec[main ? 2 : 6]}`);
+  const sets = rec.slice(main ? 4 : 8);
   if (f) for (let k = 0; k < 4; k++) {
-    const b = d.slice(5 + k * 5, 10 + k * 5);
-    if (b.every(x => !x)) continue;
+    const b = sets.slice(k * 5, k * 5 + 5);
+    if (b.every(x => !x) || b.every(x => x === 0xFE)) continue;
     const v = [1,2,3].map((n, i) => { const u = CONDS[f[n]]; return u ? `${u[0]} ${(b[i] * u[2] + u[3]).toFixed(u[4])} ${u[1]}` : ""; }).filter(Boolean);
     if (v.length) out.push(`    Momento ${k + 1}: ${v.join(" · ")}`);
   }
   return out.join("\n");
 }
+const REC_LEN = { 0x04:24, 0x14:28 };
 async function readMemory(svc, raws){
-  const list = []; let prev = "", complete = false, end = "se llegó al límite de 20", none = false;
+  const list = [], L = REC_LEN[svc]; let complete = false, end = "demasiadas respuestas", none = false, n = 1;
   try {
-    for (let n = 1; n <= 20; n++) {
-      const r = await ds2([svc, n], 3000), body = hex(r.data);
+    for (let q = 0; q < 20; q++) {
+      const r = await ds2([svc, n], 3000);
       raws.push(`${hex([svc, n])} → ${hex(r.raw)}`);
-      if (r.status !== 0xA0) { end = r.statusText; complete = list.length > 0 && r.status !== 0xA1; break; }
-      if (r.data.length < 2 || r.data[1] === 0) { end = "no hay más"; complete = true; none = !list.length; break; }
-      if (body === prev) { end = "se repite la anterior"; complete = true; break; }
-      prev = body; list.push(r.data);
+      if (r.status !== 0xA0) { end = r.statusText; break; }
+      const total = r.data[0], body = r.data.slice(1);
+      if (!body.length || body[0] === 0) { none = !list.length && !total; complete = list.length >= (total || 0); end = complete ? "no hay más" : `la DME dice que hay ${total}, se leyeron ${list.length}`; break; }
+      if (body.length % L) { list.push(body); n++; }                       // formato desconocido: solo el código
+      else for (let i = 0; i < body.length; i += L, n++) list.push(body.slice(i, i + L));
+      if (list.length >= total) { complete = true; end = "no hay más"; break; }
       await sleep(100);
     }
   } catch(e){ end = e.message; }
@@ -775,9 +783,9 @@ async function readFaults(){
   out.textContent = "Leyendo…";
   const a = await readMemory(0x04, raws);
   const b = tx ? await readMemory(0x14, raws) : { list:[], complete:false, end:"sin conexión" };
-  const part = (title, m, full) => `${title}\n` + (m.list.length ? m.list.map(d => "  " + faultText(d, full)).join("\n") : m.none ? "  Sin fallas." : "  No se pudo leer. Esto NO confirma que no haya fallas.")
+  const part = (title, m, svc) => `${title}\n` + (m.list.length ? m.list.map(d => "  " + faultText(d, svc)).join("\n") : m.none ? "  Sin fallas." : "  No se pudo leer. Esto NO confirma que no haya fallas.")
     + (m.complete ? "" : `\n  ⚠ Lectura incompleta: ${m.end}`);
-  out.textContent = [part("MEMORIA PRINCIPAL", a, true), part("MEMORIA SECUNDARIA (en prueba)", b, false), "Respuestas de la DME:\n" + raws.join("\n")].join("\n\n");
+  out.textContent = [part("MEMORIA PRINCIPAL", a, 0x04), part("MEMORIA SECUNDARIA", b, 0x14), "Respuestas de la DME:\n" + raws.join("\n")].join("\n\n");
   if (raws.length) {
     const h = JSON.parse(localStorage.getItem("e36faults") || "[]");
     h.unshift({ t: new Date().toLocaleString() + (tx instanceof SimTransport ? " (simulador)" : ""), raw: raws.join("\n  ") });
