@@ -54,7 +54,7 @@
 </head>
 <body>
 <div class="top">
-  <h1>E36 Scanner · M44 / M5.2 <small style="color:var(--dim);font-weight:400;font-size:12px">v19</small></h1>
+  <h1>E36 Scanner · M44 / M5.2 <small style="color:var(--dim);font-weight:400;font-size:12px">v20</small></h1>
   <span id="connTxt">desconectado</span><div class="dot" id="dot"></div>
 </div>
 
@@ -929,9 +929,16 @@ async function clearAbs(){
   const out = $("modOut"), btn = $("btnAbs"), lines = [];
   const show = l => { lines.push(l); out.textContent = lines.join("\n"); };
   const names = c => c.map(x => `   ${hex([x])}  ${ABS_FAULTS[x] || "código que no está en la tabla"}`).join("\n") || "   (ninguno)";
-  const read = async () => { const r = await ds2([4, 1], 2500, 0x56); if (r.status !== 0xA0 || r.data.length % 3) throw new Error("respuesta no reconocida: " + hex(r.raw)); return r; };
+  const read = async () => {                                 // primero se identifica (00) y luego se leen las fallas; hasta 3 intentos
+    let r;
+    for (let k = 0; ; k++) {
+      try { await sleep(k ? 700 : 200); await ds2([0], 1200, 0x56); await sleep(150); r = await ds2([4, 1], 2500, 0x56); break; }
+      catch(e){ if (k >= 2 || !tx || e.message !== "no contestó") throw e; }
+    }
+    if (r.status !== 0xA0 || r.data.length % 3) throw new Error("respuesta no reconocida: " + hex(r.raw)); return r;
+  };
   if (live) stopLive();
-  btn.disabled = true; let sent = false;
+  btn.disabled = true; out.textContent = "Leyendo el ABS…"; let sent = false;
   try {
     const a = await read(), before = absList(a.data);
     show("ABS, antes de borrar:\n" + names(before));
@@ -940,7 +947,8 @@ async function clearAbs(){
     h.unshift({ t: new Date().toLocaleString() + " · ABS antes de borrar" + (tx instanceof SimTransport ? " (simulador)" : ""), raw: hex(a.raw) });
     localStorage.setItem("e36faults", JSON.stringify(h.slice(0, 30))); showFaultHist();
     if (!confirm("¿Borrar los códigos del ABS / control de tracción?\n\n" + names(before) + "\n\nMotor apagado, contacto puesto y carro detenido. Borrar no repara nada: si la falla sigue, el código vuelve.")) { show("\nCancelado: no se borró nada."); return; }
-    sent = true;
+    if (absList((await read()).data).join() !== before.join()) throw new Error("los códigos cambiaron mientras confirmabas; vuelve a intentarlo");
+    await sleep(150); sent = true;                            // el 05 se envía una sola vez, nunca se reintenta
     const r = await ds2([5], 4000, 0x56);
     show(`\nBorrado → ${hex(r.raw)}  ${r.statusText}`);
     await sleep(800);
