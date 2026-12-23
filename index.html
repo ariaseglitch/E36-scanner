@@ -92,7 +92,7 @@
 </head>
 <body>
 <div class="top">
-  <h1>E36 Scanner<small>v24</small></h1>
+  <h1>E36 Scanner<small>v25</small></h1>
   <div class="pill"><span class="dot" id="dot"></span><span id="connTxt">desconectado</span></div>
 </div>
 
@@ -991,11 +991,12 @@ function faultText(rec, svc){
 }
 const REC_LEN = { 0x04:24, 0x14:28 };
 /* Lectura con pausa previa y hasta 2 reintentos si no contesta (solo para comandos de lectura) */
+const GARBLED = /^(respuesta no reconocida|Respuesta incompleta|Checksum incorrecto)/;   // ruido en la línea: se vuelve a preguntar
 async function readRetry(cmd, raws){
   for (let k = 0; ; k++) {
     await sleep(k ? 600 : 200);
     try { return await ds2(cmd, 3000); }
-    catch(e){ if (k >= 2 || !tx || !e.message.startsWith("La DME no respondió")) throw e; raws.push(`${hex(cmd)} → no contestó, reintento ${k + 1}`); }
+    catch(e){ if (k >= 2 || !tx || !(e.message.startsWith("La DME no respondió") || GARBLED.test(e.message))) throw e; raws.push(`${hex(cmd)} → ${GARBLED.test(e.message) ? e.message : "no contestó"}, reintento ${k + 1}`); }
   }
 }
 async function readMemory(svc, raws){
@@ -1223,7 +1224,7 @@ async function readModuleFaults(addr, raws){
       }
       const r = await ask([4]);
       return r.status === 0xA0 && r.data.length === 1 && r.data[0] === 0 ? { items:[], none:true } : odd();
-    } catch(e){ if (k >= 2 || cableLost(e) || e.message !== "no contestó") throw e; raws.push(`(no contestó, reintento ${k + 1})`); }
+    } catch(e){ if (k >= 3 || cableLost(e) || !(e.message === "no contestó" || GARBLED.test(e.message))) throw e; raws.push(`(${e.message}, reintento ${k + 1})`); }   // solo lecturas
   }
 }
 async function scanModules(){
