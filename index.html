@@ -54,7 +54,7 @@
 </head>
 <body>
 <div class="top">
-  <h1>E36 Scanner · M44 / M5.2 <small style="color:var(--dim);font-weight:400;font-size:12px">v7</small></h1>
+  <h1>E36 Scanner · M44 / M5.2 <small style="color:var(--dim);font-weight:400;font-size:12px">v8</small></h1>
   <span id="connTxt">desconectado</span><div class="dot" id="dot"></div>
 </div>
 
@@ -122,6 +122,7 @@
     <h2>Memoria de fallas</h2>
     <div class="bar">
       <button class="btn pri" onclick="readFaults()" data-need="conn">Leer códigos</button>
+      <button class="btn" onclick="readFaultDetail()" data-need="conn">Leer detalle (prueba)</button>
       <button class="btn danger" onclick="clearFaults()" data-need="conn">Borrar códigos</button>
     </div>
     <div class="warnbox">⚠️ <b>Experimental:</b> los comandos de lectura (<span class="mono">04</span>) y borrado (<span class="mono">05</span>) de fallas son los estándar de DS2 para DMEs BMW, pero todavía no están confirmados en tu M5.2. Por ahora se muestra la respuesta en bytes; cuando la veamos con tu carro, agrego la traducción a códigos. Borrar también reinicia lo aprendido por la DME (mezcla y ralentí).</div>
@@ -604,6 +605,13 @@ async function readFaults(){
        r.data.length === 1 && r.data[0] === 0 ? "Parece que no hay códigos guardados (por confirmar)." :
        "Lectura guardada. Copia estos bytes y mándalos para traducirlos.");
   } catch(e){ $("faultOut").textContent = "✖ " + e.message; }
+}
+async function readFaultDetail(){                 // 04 01: mismo servicio de lectura, pidiendo la falla n.º 1 (sin confirmar en M5.2)
+  const out = $("faultOut"); out.textContent = "Leyendo detalle…";
+  try {
+    const r = await ds2([0x04, 0x01], 3000);
+    out.textContent = `Detalle de falla 1 (comando 04 01)\n→ ${hex(frame([0x04, 0x01]))}\n← ${hex(r.raw)}\nEstado: ${r.statusText}\n\nToca Copiar y mándalo en el chat.`;
+  } catch(e){ out.textContent = "Detalle de falla 1 (comando 04 01)\n✖ " + e.message + "\n\nToca Copiar y mándalo en el chat."; }
 }
 async function clearFaults(){
   if (!faultsRead) { $("faultOut").textContent = "Primero toca «Leer códigos». Así queda guardado lo que había antes de borrar."; return; }
