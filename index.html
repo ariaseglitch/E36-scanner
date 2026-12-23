@@ -54,7 +54,7 @@
 </head>
 <body>
 <div class="top">
-  <h1>E36 Scanner · M44 / M5.2 <small style="color:var(--dim);font-weight:400;font-size:12px">v8</small></h1>
+  <h1>E36 Scanner · M44 / M5.2 <small style="color:var(--dim);font-weight:400;font-size:12px">v9</small></h1>
   <span id="connTxt">desconectado</span><div class="dot" id="dot"></div>
 </div>
 
@@ -122,10 +122,9 @@
     <h2>Memoria de fallas</h2>
     <div class="bar">
       <button class="btn pri" onclick="readFaults()" data-need="conn">Leer códigos</button>
-      <button class="btn" onclick="readFaultDetail()" data-need="conn">Leer detalle (prueba)</button>
       <button class="btn danger" onclick="clearFaults()" data-need="conn">Borrar códigos</button>
     </div>
-    <div class="warnbox">⚠️ <b>Experimental:</b> los comandos de lectura (<span class="mono">04</span>) y borrado (<span class="mono">05</span>) de fallas son los estándar de DS2 para DMEs BMW, pero todavía no están confirmados en tu M5.2. Por ahora se muestra la respuesta en bytes; cuando la veamos con tu carro, agrego la traducción a códigos. Borrar también reinicia lo aprendido por la DME (mezcla y ralentí).</div>
+    <div class="warnbox">⚠️ La <b>lectura</b> se comprobó en tu carro con el código 73. El <b>borrado</b> (<span class="mono">05</span>) todavía no está comprobado, y puede reiniciar lo aprendido por la DME (mezcla y ralentí).</div>
     <pre id="faultOut">—</pre>
     <h2 style="margin-top:14px">Lecturas guardadas</h2>
     <pre id="faultHist">—</pre>
@@ -256,7 +255,7 @@ class FtdiTransport {
    Transporte 2: simulador de una DME M5.2 (para probar sin carro)
    ===================================================================== */
 class SimTransport {
-  constructor(){ this.rx = []; this.t0 = performance.now(); this.faults = [0x21, 0x07]; }
+  constructor(){ this.rx = []; this.t0 = performance.now(); this.faults = [0x73, 0x5F]; }
   async open(){}
   flush(){ this.rx.length = 0; }
   async read(n, timeout){
@@ -272,7 +271,12 @@ class SimTransport {
     let data;
     if (cmd[0] === 0x00) data = [...new TextEncoder().encode("1430844SIM5.2")];
     else if (cmd[0] === 0x0B && cmd[1] === 0x03) data = this.status();
-    else if (cmd[0] === 0x04) data = this.faults.length ? [this.faults.length, ...this.faults.flatMap(f => [f, 0x40, 0x01])] : [0];
+    else if (cmd[0] === 0x04) {
+      const f = this.faults[(cmd[1] || 0) - 1];
+      if (cmd.length === 1) data = [1, 0];
+      else if (!f) { this.rx.push(...frame([0xB0])); return; }
+      else data = [1, f, 0xD1, 0x10, 0x28, ...new Array(20).fill(0)];
+    }
     else if (cmd[0] === 0x05) { this.faults = []; data = []; }
     else { this.rx.push(...frame([0xA2])); return; }  // comando no soportado
     this.rx.push(...frame([0xA0, ...data]));
@@ -589,29 +593,36 @@ function showFaultHist(){
   const h = JSON.parse(localStorage.getItem("e36faults") || "[]");
   $("faultHist").textContent = h.length ? h.map(x => `${x.t}\n  ${x.raw}`).join("\n") : "—";
 }
+/* 04 n = leer la falla número n. Formato visto en un M5.2 real (falla MAF, 29 bytes en total):
+   datos = [01][código][estado?][??][??] + 4 bloques de 5 bytes (condiciones; significado sin confirmar) */
+const FAULT_NAMES = { 0x5F:"Válvula de cierre del filtro de carbón activado", 0x73:"Medidor de masa de aire (MAF)" };
 async function readFaults(){
-  $("faultOut").textContent = "Leyendo…";
+  const out = $("faultOut"), codes = [], raws = [];
+  if (live) stopLive();
+  out.textContent = "Leyendo…";
+  let end = "se llegó al límite de 20", complete = false, prev = "";
   try {
-    const r = await ds2([0x04], 3000);
-    const ok = r.status === 0xA0;
-    if (ok) {
-      const h = JSON.parse(localStorage.getItem("e36faults") || "[]");
-      h.unshift({ t: new Date().toLocaleString() + (tx instanceof SimTransport ? " (simulador)" : ""), raw: hex(r.raw) });
-      localStorage.setItem("e36faults", JSON.stringify(h.slice(0, 30)));
-      faultsRead = true; showFaultHist();
+    for (let n = 1; n <= 20; n++) {
+      const r = await ds2([0x04, n], 3000), raw = hex(r.raw), body = hex(r.data);
+      raws.push(`04 ${hex([n])} → ${raw}`);
+      if (r.status === 0xA1) { end = "la DME está ocupada, intenta de nuevo"; break; }
+      if (r.status !== 0xA0) { end = `04 ${hex([n])}: ${r.statusText}`; complete = codes.length > 0; break; }
+      if (r.data.length < 2 || r.data[1] === 0) { end = `04 ${hex([n])}: sin falla`; complete = true; break; }
+      if (body === prev) { end = `04 ${hex([n])} repite la anterior`; complete = true; break; }
+      prev = body; codes.push(r.data[1]);
+      await sleep(100);
     }
-    $("faultOut").textContent = `Estado: ${r.statusText}\nDatos (${r.data.length} bytes): ${hex(r.data)}\n\n` +
-      (!ok ? "La DME no aceptó este comando. Copia el reporte y mándamelo." :
-       r.data.length === 1 && r.data[0] === 0 ? "Parece que no hay códigos guardados (por confirmar)." :
-       "Lectura guardada. Copia estos bytes y mándalos para traducirlos.");
-  } catch(e){ $("faultOut").textContent = "✖ " + e.message; }
-}
-async function readFaultDetail(){                 // 04 01: mismo servicio de lectura, pidiendo la falla n.º 1 (sin confirmar en M5.2)
-  const out = $("faultOut"); out.textContent = "Leyendo detalle…";
-  try {
-    const r = await ds2([0x04, 0x01], 3000);
-    out.textContent = `Detalle de falla 1 (comando 04 01)\n→ ${hex(frame([0x04, 0x01]))}\n← ${hex(r.raw)}\nEstado: ${r.statusText}\n\nToca Copiar y mándalo en el chat.`;
-  } catch(e){ out.textContent = "Detalle de falla 1 (comando 04 01)\n✖ " + e.message + "\n\nToca Copiar y mándalo en el chat."; }
+  } catch(e){ end = "✖ " + e.message; }
+  let txt = codes.length ? `Códigos leídos: ${codes.length}\n` + codes.map(c => `  ${hex([c])}  ${FAULT_NAMES[c] || "(sin descripción todavía)"}`).join("\n")
+                         : "No se leyó ningún código. Esto NO confirma que no haya fallas.";
+  if (!complete) txt += "\n⚠ La lista puede estar incompleta.";
+  out.textContent = `${txt}\n\nFin de la lectura: ${end}\n\nRespuestas de la DME:\n${raws.join("\n") || "(ninguna)"}`;
+  if (codes.length) {
+    const h = JSON.parse(localStorage.getItem("e36faults") || "[]");
+    h.unshift({ t: new Date().toLocaleString() + (tx instanceof SimTransport ? " (simulador)" : ""), raw: raws.join("\n  ") });
+    localStorage.setItem("e36faults", JSON.stringify(h.slice(0, 30)));
+    faultsRead = complete; showFaultHist();
+  }
 }
 async function clearFaults(){
   if (!faultsRead) { $("faultOut").textContent = "Primero toca «Leer códigos». Así queda guardado lo que había antes de borrar."; return; }
