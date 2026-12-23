@@ -45,8 +45,8 @@
 
   /* Inicio: el carro */
   .hero { text-align:center; padding-top:10px; } .hero h2 { font-size:clamp(30px, 6vw, 44px); font-weight:700; } .hero .hint { margin:6px auto 0; }
-  .car { position:relative; margin:8px auto 0; max-width:760px; overflow:hidden; } .car svg { display:block; width:100%; height:auto; }
-  .zone { cursor:pointer; } .zone circle.core { fill:#6c706e; transition:fill .3s; } .zone circle.halo { fill:#6c706e; opacity:.18; transition:fill .3s; }
+  .car { position:relative; margin:4px auto 0; max-width:860px; overflow:hidden; } .car svg { display:block; width:100%; height:auto; }
+  .zone { cursor:pointer; } .zone circle.core { stroke:#0b0c0c; stroke-width:4; fill:#9aa19f; transition:fill .3s; } .zone circle.halo { fill:#9aa19f; opacity:.3; transition:fill .3s; }
   .zone.ok circle { fill:var(--ok); } .zone.bad circle { fill:var(--red); } .zone.warn circle { fill:var(--warn); }
   .zone.bad .halo { animation:pulse 2s ease-in-out infinite; transform-box:fill-box; transform-origin:center; } .zone.now circle { fill:var(--acc) !important; }
   @keyframes pulse { 50% { transform:scale(1.35); opacity:.08; } }
@@ -89,7 +89,7 @@
 </head>
 <body>
 <div class="top">
-  <h1>E36 Scanner<small>v22</small></h1>
+  <h1>E36 Scanner<small>v23</small></h1>
   <div class="pill"><span class="dot" id="dot"></span><span id="connTxt">desconectado</span></div>
 </div>
 
@@ -100,22 +100,45 @@
     <h2 id="homeTitle">Conecta tu E36</h2>
     <p class="hint" id="homeSub">Cable en el conector del motor, contacto puesto y gauge callado.</p>
     <div class="car" id="car">
-      <svg viewBox="0 0 800 250" role="img" aria-label="BMW E36 de perfil, con el estado de cada módulo">
-        <ellipse cx="402" cy="230" rx="352" ry="9" fill="#090a0a"/>
-        <path d="M58 172 L57 152 Q58 137 78 133 L112 126 Q178 111 252 108 L322 65 Q340 54 372 52 L492 52 Q524 53 546 65 L616 105 L716 110 Q736 112 740 126 L746 160 Q748 184 734 189 L658 192 A53 53 0 0 0 552 192 L248 192 A53 53 0 0 0 142 192 L78 190 Q60 188 58 172Z" fill="#33383a"/>
-        <path d="M57 160 L745 160 Q748 184 734 189 L658 192 A53 53 0 0 0 552 192 L248 192 A53 53 0 0 0 142 192 L78 190 Q58 188 57 160Z" fill="#262a2c"/>
-        <path d="M112 126 Q178 111 252 108 L616 105 L716 110 Q730 111 736 119 L620 116 L252 119 Q160 122 92 136Z" fill="#454b4d"/>
-        <path d="M274 106 L330 71 Q343 63 368 62 L409 62 L409 106Z M419 62 L490 62 Q516 63 534 73 L581 101 Q584 106 577 106 L419 106Z" fill="#14181a"/>
-        <path d="M330 71 Q343 63 368 62 L388 62 L330 106 L292 106 L274 106Z M440 62 L468 62 L424 106 L419 106 L419 88Z" fill="#20272a"/>
-        <path d="M490 62 L500 63 L521 106 L509 106Z" fill="#33383a"/>
-        <path d="M262 108 L266 170 M414 106 L414 186 M536 110 Q534 140 548 168" fill="none" stroke="#1b1e20" stroke-width="2.5"/>
-        <path d="M60 164 L138 164 M252 164 L548 164 M664 164 L744 164" stroke="#15181a" stroke-width="7"/>
-        <path d="M378 124 h24 M512 124 h22" stroke="#191c1e" stroke-width="6" stroke-linecap="round"/>
-        <path d="M276 106 q-2 -15 12 -15 l14 2 v13z" fill="#3e4446"/>
-        <path d="M60 139 Q70 134 98 131 L92 148 L58 151Z" fill="#e9e6dc"/><path d="M98 131 L112 129 L107 146 L92 148Z" fill="#ff8a2b"/>
-        <path d="M704 114 L728 116 Q736 118 738 126 L742 146 L706 146Z" fill="#a92a22"/><path d="M705 124 L738 126 L739 133 L705 133Z" fill="#d6603f"/>
-        <g id="wheelF"><circle cx="195" cy="192" r="42" fill="#0a0b0b"/><circle cx="195" cy="192" r="28" fill="#8d9294"/><circle cx="195" cy="192" r="24" fill="#35393b"/><path d="M195 192 L195 167 M195 192 L219 184 M195 192 L210 212 M195 192 L180 212 M195 192 L171 184" stroke="#b9bdbe" stroke-width="7"/><circle cx="195" cy="192" r="6" fill="#62676a"/></g>
-        <use href="#wheelF" x="410"/>
+      <svg viewBox="20 250 1950 730" role="img" aria-label="Tu E36 negro de perfil, con el estado de cada módulo">
+        <defs>
+          <linearGradient id="cPaint" x1="0" y1="296" x2="0" y2="845" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#3a4146"/><stop offset=".12" stop-color="#14171a"/><stop offset=".4" stop-color="#1b1f23"/><stop offset=".56" stop-color="#0a0b0d"/><stop offset=".8" stop-color="#121417"/><stop offset="1" stop-color="#050606"/></linearGradient>
+          <linearGradient id="cGlass" x1="0" y1="330" x2="0" y2="545" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#4b5253"/><stop offset="1" stop-color="#262a2b"/></linearGradient>
+          <linearGradient id="cHood" x1="1440" y1="0" x2="1890" y2="0" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#5d6970"/><stop offset=".5" stop-color="#96a5ad"/><stop offset="1" stop-color="#3a4348"/></linearGradient>
+          <linearGradient id="cChrome" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f4f6f7"/><stop offset="1" stop-color="#8b9296"/></linearGradient>
+          <radialGradient id="cRoom" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#7b878c"/><stop offset=".6" stop-color="#4a5357"/><stop offset=".85" stop-color="#262b2d"/><stop offset="1" stop-color="#111213"/></radialGradient>
+          <g id="cWheel"><circle r="139" fill="#0b0c0c"/><circle r="131" fill="none" stroke="#25292a" stroke-width="3"/><circle r="107" fill="#c3c8ca"/><circle r="97" fill="#17191a"/><path d="M0 -40L-32 -92M0 -40L32 -92M24 -32L28 -93M24 -32L79 -56M38 -12L77 -58M38 -12L97 2M38 12L97 -2M38 12L77 58M24 32L79 56M24 32L28 93M0 40L32 92M0 40L-32 92M-24 32L-28 93M-24 32L-79 56M-38 12L-77 58M-38 12L-97 -2M-38 -12L-97 2M-38 -12L-77 -58M-24 -32L-79 -56M-24 -32L-28 -93" stroke="#d5dadc" stroke-width="10" stroke-linecap="round"/><path d="M-107 0A107 107 0 0 1 107 0" fill="none" stroke="#f3f5f6" stroke-width="4"/><circle r="42" fill="#c9ced0"/><circle r="42" fill="none" stroke="#8e9497" stroke-width="3"/><g fill="#7c8285"><circle cx="31" cy="0" r="3.5"/><circle cx="25" cy="18" r="3.5"/><circle cx="10" cy="29" r="3.5"/><circle cx="-10" cy="29" r="3.5"/><circle cx="-25" cy="18" r="3.5"/><circle cx="-31" cy="0" r="3.5"/><circle cx="-25" cy="-18" r="3.5"/><circle cx="-10" cy="-29" r="3.5"/><circle cx="10" cy="-29" r="3.5"/><circle cx="25" cy="-18" r="3.5"/></g><circle r="17" fill="#24507c" stroke="#eef1f2" stroke-width="4"/></g>
+        </defs>
+        <ellipse cx="995" cy="640" rx="975" ry="395" fill="url(#cRoom)"/><path d="M20 940 H1970 V980 H20Z" fill="#111213"/>
+        <ellipse cx="1000" cy="946" rx="930" ry="20" fill="#060707"/>
+        <circle cx="508" cy="800" r="158" fill="#030404"/><circle cx="1685" cy="800" r="158" fill="#030404"/>
+        <!-- alerón -->
+        <path d="M80 474 L77 440 Q78 424 104 417 Q190 400 300 400 L352 404 Q360 410 350 415 L232 430 Q205 436 192 470Z" fill="#1a1f22"/><path d="M80 452 Q190 432 232 430 L350 415" fill="none" stroke="#000" stroke-width="4"/><path d="M80 436 Q82 425 104 418 Q190 401 300 401 L352 405" fill="none" stroke="#8f9ba1" stroke-width="5" stroke-linecap="round"/>
+        <!-- carrocería -->
+        <path id="cBody" d="M80 476 L190 470 Q250 455 305 441 L470 368 Q535 338 578 320 Q650 297 780 295 L960 297 Q1090 302 1172 334 Q1310 410 1440 497 L1482 490 Q1660 508 1800 570 Q1856 594 1884 624 L1893 690 Q1916 696 1917 712 L1915 746 Q1910 776 1884 800 L1882 832 L1836 836 Q1840 808 1836 780 A156 156 0 0 0 1532 820 L1530 842 L672 846 Q668 830 664 806 A156 156 0 0 0 352 806 L345 822 Q240 812 172 785 Q105 752 82 708 Q68 690 72 668 Q80 652 96 640 Q82 560 80 476Z" fill="url(#cPaint)" stroke="#0a0c0d" stroke-width="3"/><path d="M82 706 Q105 750 172 784 Q240 811 345 821 M672 845 L1530 841 M1882 831 L1836 835" fill="none" stroke="#7d898e" stroke-width="3" opacity=".7"/>
+        <!-- reflejos -->
+        <path d="M1482 492 Q1660 510 1800 572 Q1850 594 1876 618 Q1790 582 1690 560 Q1580 540 1450 528 L1440 500Z" fill="url(#cHood)" opacity=".85"/>
+        <path d="M92 500 Q300 505 470 520 L484 548 Q300 536 98 532Z" fill="#59646a" opacity=".55"/>
+        <path d="M640 640 L972 652 L980 676 L664 668Z M992 652 L1452 662 L1450 684 L990 676Z" fill="#46515a" opacity=".6"/>
+        <path d="M505 556 L950 572 L960 590 L520 574Z M985 574 L1452 600 L1455 612 L988 592Z" fill="#87949b" opacity=".28"/>
+        <path d="M320 640 Q400 596 508 598 Q600 600 660 690" fill="none" stroke="#5d686e" stroke-width="7" opacity=".8"/><path d="M1526 720 Q1580 632 1690 630 Q1790 632 1836 712" fill="none" stroke="#5d686e" stroke-width="7" opacity=".8"/>
+        <path d="M305 441 L470 368 Q535 338 578 320 Q650 297 780 295 L960 297 Q1090 302 1172 334" fill="none" stroke="#c3ced3" stroke-width="5" stroke-linecap="round"/>
+        <!-- parabrisas y vidrios polarizados -->
+        <path d="M1172 338 Q1310 412 1440 499 L1420 528 L1336 482 Q1240 408 1150 352Z" fill="#6c787c"/><path d="M308 446 L470 374 Q535 344 578 326 L600 326 Q520 372 478 420 L330 455Z" fill="#2b3032"/>
+        <path d="M508 474 Q508 454 530 437 L634 354 Q648 345 650 354 L664 508 L545 503 Q520 502 508 474Z M658 350 Q664 336 690 334 L878 331 Q893 332 896 346 L918 522 L678 511Z M944 337 L1080 343 Q1110 346 1130 359 L1310 474 L1318 548 L992 528Z" fill="url(#cGlass)" stroke="#07090a" stroke-width="8" stroke-linejoin="round"/>
+        <path d="M740 334 L812 333 L770 515 L690 511Z M1010 341 L1062 343 L1130 535 L1070 532Z" fill="#fff" opacity=".07"/>
+        <!-- líneas de puertas -->
+        <path d="M648 322 Q470 425 474 482 Q486 560 596 640 Q660 692 670 800 M914 314 L960 530 L985 690 L982 800 M1418 530 Q1460 560 1462 610 L1455 695 L1430 800 M676 800 L1530 800" fill="none" stroke="#000" stroke-width="5"/>
+        <path d="M100 560 Q300 552 500 566 L960 588 L1462 612 L1650 616" fill="none" stroke="#6f7b81" stroke-width="3" opacity=".7"/>
+        <rect x="280" y="576" width="84" height="64" rx="12" fill="none" stroke="#000" stroke-width="5"/>
+        <g fill="#050606" stroke="#5a656b" stroke-width="3"><rect x="572" y="548" width="92" height="34" rx="12"/><rect x="1004" y="570" width="90" height="34" rx="12"/><path d="M1256 542 Q1258 516 1290 508 L1346 486 Q1366 484 1366 500 L1352 540 Q1346 552 1320 552Z"/></g><path d="M1296 510 L1346 490 Q1360 488 1360 498" fill="none" stroke="#a9b5ba" stroke-width="4"/>
+        <!-- molduras cromadas -->
+        <g fill="url(#cChrome)"><path d="M74 678 L348 688 L348 698 L78 688Z M664 696 L976 705 L978 716 L666 707Z M986 706 L1443 713 L1441 724 L986 717Z M1450 713 L1534 715 L1530 726 L1449 724Z M1842 716 L1915 710 L1915 720 L1843 727Z"/></g>
+        <rect x="1500" y="688" width="40" height="9" rx="3" fill="#20262a"/>
+        <!-- luces -->
+        <path d="M91 546 Q118 538 130 548 L139 570 L94 572Z" fill="#e9e7e1"/><path d="M94 572 L139 570 L149 622 Q126 632 106 624Z" fill="#d3251f"/><path d="M97 590 L143 588 M101 606 L146 605" stroke="#7d1210" stroke-width="4"/>
+        <path d="M1838 628 Q1866 626 1884 632 L1891 682 L1858 676Z" fill="#20272b"/><path d="M1838 628 L1862 628 L1872 678 L1858 676Z" fill="#ff8a1e"/><ellipse cx="1880" cy="656" rx="5" ry="15" fill="none" stroke="#fff" stroke-width="4"/>
+        <use href="#cWheel" x="508" y="808"/><use href="#cWheel" x="1685" y="808"/>
         <g id="zones"></g>
       </svg>
       <div class="beam"></div>
@@ -961,8 +984,8 @@ function showMod(k, groups, raw){
 const esc = t => String(t).replace(/[&<>"]/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;" }[c]));
 let modBusy = false;
 /* ---------- Inicio: resumen del carro ---------- */
-const ZONES = { dme:[138, 134], abs:[195, 192], ews:[322, 122], gm:[474, 140], ihka:[366, 84] };      // posición en el dibujo
-$("zones").innerHTML = Object.entries(ZONES).map(([k, [x, y]]) => `<g class="zone" id="zone-${k}" onclick="openMod('${k}')"><circle cx="${x}" cy="${y}" r="26" fill="transparent" style="fill:transparent"/><circle class="halo" cx="${x}" cy="${y}" r="17"/><circle class="core" cx="${x}" cy="${y}" r="8"/></g>`).join("");
+const ZONES = { dme:[1625, 560], abs:[1685, 808], ews:[1050, 640], gm:[790, 640], ihka:[1110, 440] };      // posición en el dibujo
+$("zones").innerHTML = Object.entries(ZONES).map(([k, [x, y]]) => `<g class="zone" id="zone-${k}" onclick="openMod('${k}')"><circle cx="${x}" cy="${y}" r="66" fill="transparent" style="fill:transparent"/><circle class="halo" cx="${x}" cy="${y}" r="44"/><circle class="core" cx="${x}" cy="${y}" r="20"/></g>`).join("");
 const modState = {};                               // k → { cls, text }
 $("homeRows").innerHTML = TABS.filter(t => ZONES[t[0]]).map(([k, n]) => `<button onclick="openMod('${k}')">${icon(k)}<span>${n}</span><span class="s" id="row-${k}">Sin leer</span></button>`).join("");
 function openMod(k){ pickMod(k); goTab("codes"); }
