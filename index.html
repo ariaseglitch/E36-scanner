@@ -54,7 +54,7 @@
 </head>
 <body>
 <div class="top">
-  <h1>E36 Scanner · M44 / M5.2 <small style="color:var(--dim);font-weight:400;font-size:12px">v17</small></h1>
+  <h1>E36 Scanner · M44 / M5.2 <small style="color:var(--dim);font-weight:400;font-size:12px">v18</small></h1>
   <span id="connTxt">desconectado</span><div class="dot" id="dot"></div>
 </div>
 
@@ -131,8 +131,9 @@
   </div>
   <div class="card">
     <h2>Otros módulos: ABS, airbag, inmovilizador…</h2>
-    <p class="hint">Pregunta a cada módulo quién es y lee sus fallas. <b>Solo lee: aquí no se borra nada.</b> Con el switch en contacto y el carro detenido. Tarda unos 20 segundos.</p>
-    <div class="bar"><button class="btn pri" id="btnMods" onclick="scanModules()" data-need="conn">🔎 Buscar módulos</button></div>
+    <p class="hint">Pregunta a cada módulo quién es y lee sus fallas. <b>Buscar solo lee.</b> El único borrado disponible aquí es el del ABS. Con el switch en contacto y el carro detenido. Tarda unos 20 segundos.</p>
+    <div class="bar"><button class="btn pri" id="btnMods" onclick="scanModules()" data-need="conn">🔎 Buscar módulos</button>
+      <button class="btn danger" id="btnAbs" onclick="clearAbs()" data-need="conn">Borrar códigos del ABS</button></div>
     <pre id="modOut">—</pre>
   </div>
 </section>
@@ -794,7 +795,7 @@ async function readFaults(){
   }
   faultsRead = a.complete;
 }
-/* Otros módulos: solo identificación (00) y lectura de fallas (04). Nunca se envía 05 ni ningún otro comando. */
+/* Otros módulos: solo identificación (00) y lectura de fallas (04). La búsqueda nunca envía 05. */
 const MODULES = [[0x56,"ABS / control de tracción"],[0x36,"ABS (versión antigua)"],[0xA4,"Airbag (SRS)"],[0x44,"Inmovilizador (EWS)"],[0x80,"Tablero de instrumentos"],
   [0x32,"Transmisión automática"],[0x00,"Módulo de carrocería / cierre"],[0x59,"Clima (manual)"],[0x5B,"Clima (automático)"],[0xCD,"Computadora de a bordo"]];
 /* Lectura de fallas de cada módulo (siempre servicio 04).
@@ -914,9 +915,36 @@ async function scanModules(){
   show(aborted ? "\n✖ Búsqueda interrumpida: " + aborted : `\nMódulos que contestaron: ${found}`);
   btn.disabled = !tx;
 }
+/* Borra solo las fallas del ABS/ASC (56 04 05 57): lee, guarda copia, confirma, borra y vuelve a leer. */
+const absList = d => { const c = []; for (let k = 0; k < d.length; k += 3) if (d[k]) c.push(d[k]); return c; };
+async function clearAbs(){
+  const out = $("modOut"), btn = $("btnAbs"), lines = [];
+  const show = l => { lines.push(l); out.textContent = lines.join("\n"); };
+  const names = c => c.map(x => `   ${hex([x])}  ${ABS_FAULTS[x] || "código que no está en la tabla"}`).join("\n") || "   (ninguno)";
+  const read = async () => { const r = await ds2([4, 1], 2500, 0x56); if (r.status !== 0xA0 || r.data.length % 3) throw new Error("respuesta no reconocida: " + hex(r.raw)); return r; };
+  if (live) stopLive();
+  btn.disabled = true; let sent = false;
+  try {
+    const a = await read(), before = absList(a.data);
+    show("ABS, antes de borrar:\n" + names(before));
+    if (!before.length) { show("No hay nada que borrar."); return; }
+    const h = JSON.parse(localStorage.getItem("e36faults") || "[]");
+    h.unshift({ t: new Date().toLocaleString() + " · ABS antes de borrar" + (tx instanceof SimTransport ? " (simulador)" : ""), raw: hex(a.raw) });
+    localStorage.setItem("e36faults", JSON.stringify(h.slice(0, 30))); showFaultHist();
+    if (!confirm("¿Borrar los códigos del ABS / control de tracción?\n\n" + names(before) + "\n\nMotor apagado, contacto puesto y carro detenido. Borrar no repara nada: si la falla sigue, el código vuelve.")) { show("\nCancelado: no se borró nada."); return; }
+    sent = true;
+    const r = await ds2([5], 4000, 0x56);
+    show(`\nBorrado → ${hex(r.raw)}  ${r.statusText}`);
+    await sleep(800);
+    const after = absList((await read()).data);
+    show("\nABS, después de borrar:\n" + names(after));
+    show(after.length ? "\n⚠ Quedaron códigos: el módulo no los borró o la falla está presente ahora." : "\n✔ Memoria del ABS vacía. Vuelve a leer después de manejar un poco.");
+  } catch(e){ show("\n✖ " + e.message + (sent ? "\nNo se pudo confirmar el borrado. Toca «Buscar módulos» para ver cómo quedó." : "\nNo se borró nada.")); }
+  finally { btn.disabled = !tx; }
+}
 async function clearFaults(){
   if (!faultsRead) { $("faultOut").textContent = "Primero toca «Leer códigos». Así queda guardado lo que había antes de borrar."; return; }
-  if (!confirm("¿Borrar la memoria de fallas de la DME?\n\nTambién reinicia lo aprendido (mezcla y ralentí). Hazlo con el motor apagado y el switch en contacto.")) return;
+  if (!confirm("¿Borrar la memoria de fallas de la DME?\n\nTambién puede reiniciar lo aprendido (mezcla y ralentí). Hazlo con el motor apagado y el switch en contacto.")) return;
   if (!confirm("¿Seguro? Esta acción no se puede deshacer.")) return;
   try { const r = await ds2([0x05], 3000); $("faultOut").textContent = `Borrado → estado: ${r.statusText}\n${hex(r.raw)}\n\nVuelve a leer para confirmar.`; }
   catch(e){ $("faultOut").textContent = "✖ " + e.message; }
