@@ -54,7 +54,7 @@
 </head>
 <body>
 <div class="top">
-  <h1>E36 Scanner · M44 / M5.2 <small style="color:var(--dim);font-weight:400;font-size:12px">v10</small></h1>
+  <h1>E36 Scanner · M44 / M5.2 <small style="color:var(--dim);font-weight:400;font-size:12px">v11</small></h1>
   <span id="connTxt">desconectado</span><div class="dot" id="dot"></div>
 </div>
 
@@ -195,7 +195,7 @@ const PARAMS = [
   { id:"bat",  name:"Voltaje",              unit:"V",      off:29, len:1, mul:0.0625,    add:0,    dec:1, ok:[12.0, 14.8] },   // 0.09431 del gauge daba 21 V; 1/16 V da 13.9 V en marcha y 12.75 V apagado
   { id:"iat",  name:"Temp. admisión",   unit:"°C",     off:22, len:1, mul:0.75,      add:-48,  dec:0 },
   { id:"maf",  name:"MAF",              unit:"kg/h",   off:0,  len:2, mul:0.25,      add:0,    dec:1, le:true },   // confirmado: 13 kg/h en frío
-  { id:"load", name:"Carga (?)",            unit:"mg/str", off:21, len:1, mul:0.5,       add:0,    dec:0 },
+  { id:"load", name:"Carga (?)",            unit:"ms",     off:21, len:1, mul:0.05,      add:0,    dec:2 },
   { id:"tps",  name:"Acelerador (TPS)", unit:"%",      off:19, len:1, mul:0.5,       add:0,    dec:0 },
   { id:"ign",  name:"Avance encendido (?)", unit:"°",      off:20, len:1, mul:-0.75,     add:54,   dec:1 },
   { id:"inj",  name:"Inyección",        unit:"ms",     off:4,  len:2, mul:0.024,     add:0,    dec:2, le:true },
@@ -270,7 +270,7 @@ class FtdiTransport {
    Transporte 2: simulador de una DME M5.2 (para probar sin carro)
    ===================================================================== */
 class SimTransport {
-  constructor(){ this.rx = []; this.t0 = performance.now(); this.faults = [0x73, 0x5F]; }
+  constructor(){ this.rx = []; this.t0 = performance.now(); this.faults = [0x73]; }
   async open(){}
   flush(){ this.rx.length = 0; }
   async read(n, timeout){
@@ -286,6 +286,7 @@ class SimTransport {
     let data;
     if (cmd[0] === 0x00) data = [...new TextEncoder().encode("1430844SIM5.2")];
     else if (cmd[0] === 0x0B && cmd[1] === 0x03) data = this.status();
+    else if (cmd[0] === 0x14) data = cmd[1] === 1 ? [1, 0x5F, 0x90, 0x02, 0x28, 0, 0, 0, 0, 0] : [1, 0];
     else if (cmd[0] === 0x04) {
       const f = this.faults[(cmd[1] || 0) - 1];
       if (cmd.length === 1) data = [1, 0];
@@ -307,7 +308,7 @@ class SimTransport {
     };
     const rev = Math.sin(t / 3) > 0.7 ? 2500 + 800 * Math.sin(t * 2) : 820 + 20 * Math.sin(t * 5);
     put("rpm", rev); put("ect", Math.min(92, 40 + t * 2)); put("bat", 14.1 + 0.05 * Math.sin(t));
-    put("iat", 28); put("maf", rev / 80); put("load", 100 + rev / 40); put("tps", rev > 1000 ? 18 : 0);
+    put("iat", 28); put("maf", rev / 80); put("load", 1.8 + rev / 2000); put("tps", rev > 1000 ? 18 : 0);
     put("ign", 12 + rev / 400); put("inj", 2.4 + rev / 3000); put("iacv", 31 + 2 * Math.sin(t)); put("vss", 0);
     put("stft1", 1 + 0.03 * Math.sin(t * 1.3)); put("stft2", 1);
     return d;
@@ -612,36 +613,167 @@ function showFaultHist(){
   const h = JSON.parse(localStorage.getItem("e36faults") || "[]");
   $("faultHist").textContent = h.length ? h.map(x => `${x.t}\n  ${x.raw}`).join("\n") : "—";
 }
-/* 04 n = leer la falla número n. Formato visto en un M5.2 real (falla MAF, 29 bytes en total):
-   datos = [01][código][estado?][??][??] + 4 bloques de 5 bytes (condiciones; significado sin confirmar) */
-const FAULT_NAMES = { 0x5F:"Válvula de cierre del filtro de carbón activado", 0x73:"Medidor de masa de aire (MAF)" };
-async function readFaults(){
-  const out = $("faultOut"), codes = [], raws = [];
-  if (live) stopLive();
-  out.textContent = "Leyendo…";
-  let end = "se llegó al límite de 20", complete = false, prev = "";
+/* Tabla de la DME M5.2 del M44 (descripción BMW DM524DS0): código → [nombre, condición 1, 2, 3].
+   04 n = falla n de la memoria principal; 14 n = falla n de la memoria secundaria ("shadow").
+   Datos: [cantidad][código][tipo][veces][contador] + 4 bloques de [cond1][cond2][cond3][contador 16 bits] */
+const FAULTS = {
+  0x02:["Etapa de cambio del circuito de combustible",1,5,2],
+  0x04:["Calefacción sonda lambda antes del catalizador, banco 2",5,2,1],
+  0x05:["Calefacción sonda lambda después del catalizador, banco 2",5,2,1],
+  0x08:["Fallos de encendido con tanque vacío",5,4,7],
+  0x0A:["Sonda lambda antes del catalizador",1,2,12],
+  0x0C:["Sonda lambda después del catalizador",1,2,13],
+  0x0D:["Calefacción sonda lambda antes del catalizador",5,2,1],
+  0x0E:["Calefacción sonda lambda después del catalizador",5,2,1],
+  0x0F:["Sonda lambda envejecida (respuesta lenta)",1,4,5],
+  0x10:["Sonda lambda envejecida (nivel de señal)",1,4,5],
+  0x11:["Sonda lambda después del catalizador envejecida",1,4,5],
+  0x12:["Sonda lambda antes del catalizador, banco 2",1,2,12],
+  0x14:["Sonda lambda después del catalizador, banco 2",1,2,13],
+  0x15:["Sonda lambda envejecida (respuesta lenta), banco 2",1,4,5],
+  0x16:["Sonda lambda envejecida (nivel de señal), banco 2",1,4,5],
+  0x17:["Sonda lambda después del catalizador envejecida, banco 2",1,4,5],
+  0x1A:["Corrección de mezcla fuera de rango (multiplicativa)",1,4,3],
+  0x1B:["Corrección de mezcla fuera de rango (aditiva por aire)",1,4,3],
+  0x1C:["Corrección de mezcla fuera de rango (aditiva por inyección)",1,4,3],
+  0x20:["Control de ralentí en su límite",1,2,3],
+  0x22:["Corrección de mezcla fuera de rango (multiplicativa)",1,4,3],
+  0x23:["Corrección de mezcla fuera de rango (aditiva por aire)",1,4,3],
+  0x24:["Corrección de mezcla fuera de rango (aditiva por inyección)",1,4,3],
+  0x27:["Inmovilizador EWS: error de comunicación",1,4,0],
+  0x28:["Eficiencia del catalizador",1,4,3],
+  0x2D:["Eficiencia del catalizador, banco 2",1,4,3],
+  0x32:["Fallos de encendido cilindro 1",1,4,2],
+  0x33:["Fallos de encendido cilindro 2",1,4,2],
+  0x34:["Fallos de encendido cilindro 3",1,4,2],
+  0x35:["Fallos de encendido cilindro 4",1,4,2],
+  0x3E:["Fallos de encendido en varios cilindros",1,4,2],
+  0x3F:["Fallos de encendido que dañan el catalizador, cilindro 1",1,4,2],
+  0x40:["Fallos de encendido que dañan el catalizador, cilindro 2",1,4,2],
+  0x41:["Fallos de encendido que dañan el catalizador, cilindro 3",1,4,2],
+  0x42:["Fallos de encendido que dañan el catalizador, cilindro 4",1,4,2],
+  0x4B:["Fallos de encendido que dañan el catalizador, varios cilindros",1,4,2],
+  0x4E:["Sensor del árbol de levas: un diente de más",5,2,3],
+  0x4F:["Sistema de aire secundario",1,5,2],
+  0x50:["Sistema de aire secundario",1,5,2],
+  0x54:["Bomba de aire secundario (circuito)",1,5,2],
+  0x55:["Válvula de aire secundario (circuito)",1,5,2],
+  0x5B:["Válvula de purga del tanque (circuito)",1,5,3],
+  0x5D:["Purga de vapores del tanque: prueba de funcionamiento",1,2,5],
+  0x5E:["Vapores del tanque: fuga grande",1,2,5],
+  0x5F:["Válvula de cierre del filtro de carbón activado: no funciona bien",1,5,2],
+  0x60:["Válvula de cierre del filtro de carbón activado (circuito)",1,5,3],
+  0x61:["Vapores del tanque: fuga pequeña",1,5,2],
+  0x62:["Válvula de purga del tanque (circuito)",1,5,3],
+  0x63:["Sensor de presión del tanque",1,5,2],
+  0x65:["Computadora del motor: memoria RAM interna",14,14,14],
+  0x66:["Computadora del motor: memoria RAM externa",14,14,14],
+  0x67:["Computadora del motor: memoria ROM",5,2,1],
+  0x68:["Datos incorrectos en la memoria de fallas",5,2,1],
+  0x6B:["Voltaje de alimentación",1,2,5],
+  0x6C:["Alimentación permanente",14,14,14],
+  0x6F:["Sensor del cigüeñal (marca de referencia)",5,2,3],
+  0x70:["Sensor del árbol de levas (fase)",1,2,4],
+  0x73:["Medidor de masa de aire (MAF)",1,2,6],
+  0x75:["Sensor de posición del acelerador (TPS)",1,4,2],
+  0x78:["Señal de velocidad del vehículo",1,4,7],
+  0x79:["Adaptación de altitud (medición de carga)",1,2,6],
+  0x7B:["Sensor de temperatura del refrigerante",1,4,3],
+  0x7C:["Sensor de temperatura del aire de admisión",1,4,5],
+  0x85:["Computadora del motor: interruptor de selección",1,2,5],
+  0x86:["Nivel de combustible",1,4,7],
+  0x87:["Intervención de la transmisión",1,4,9],
+  0x8A:["Señal del aire acondicionado no coherente",1,4,5],
+  0x8B:["Termostato (circuito)",1,2,7],
+  0x8C:["Comparación de par entre bancos",1,2,6],
+  0x8D:["Intervención ASR con corte de cilindros",1,4,7],
+  0x8F:["Intervención MSR",1,4,10],
+  0x90:["Intervención ASR",1,4,8],
+  0x93:["Termostato: valor no coherente",1,2,7],
+  0x94:["Cable de alarma/inmovilizador EWS",14,14,14],
+  0x96:["Inyector cilindro 1 (circuito)",1,4,5],
+  0x97:["Inyector cilindro 2 (circuito)",1,4,5],
+  0x98:["Inyector cilindro 3 (circuito)",1,4,5],
+  0x99:["Inyector cilindro 4 (circuito)",1,4,5],
+  0xA3:["Relé de la bomba de gasolina",5,2,1],
+  0xA5:["Luz Check Engine (circuito)",5,2,3],
+  0xA7:["Relé de la bomba de gasolina",5,2,1],
+  0xA8:["Válvula de ralentí: bobina de apertura",5,2,6],
+  0xA9:["Válvula de ralentí: bobina de cierre",5,2,6],
+  0xAA:["Compresor del aire acondicionado (circuito)",5,3,1],
+  0xAF:["Cambio de longitud de admisión DISA (circuito)",1,4,2],
+  0xB3:["Compresor del aire acondicionado (circuito)",5,3,1],
+  0xB9:["Salida sin uso A",5,2,1],
+  0xBA:["Salida sin uso B",5,2,1],
+  0xBC:["Luz Check Engine (circuito)",5,2,3],
+  0xCB:["Vigilancia del circuito de encendido",1,4,5],
+  0xD2:["Sensor de detonación 1",1,4,2],
+  0xD3:["Sensor de detonación 2",1,4,2],
+  0xD4:["Sensor de detonación 3",1,4,2],
+  0xD5:["Sensor de detonación 4",1,4,2],
+  0xD6:["Versiones CAN no coinciden",11,11,11],
+  0xD7:["Sin comunicación CAN: DME",1,2,5],
+  0xD8:["Sin comunicación CAN: ASC",1,2,5],
+  0xDC:["Control de detonación: prueba de cero",1,4,2],
+  0xDE:["Control de detonación: prueba de impulso",1,4,2],
+  0xE4:["Arranque automático (circuito)",3,7,5],
+  0xE9:["Arranque automático (circuito)",1,7,5],
+  0xEA:["Arranque automático: valor no coherente",1,7,5],
+  0xEC:["Sin comunicación CAN: transmisión",5,2,1],
+  0xED:["Arranque automático: señal de RPM",14,14,5],
+};
+const CONDS = { 1:["RPM","rpm",40,0,0], 2:["Refrigerante","°C",.75,-48,0], 3:["Aire admisión","°C",.75,-48,0], 4:["Carga","ms",.05,0,2], 5:["Batería","V",.1,0,1],
+  6:["Acelerador","%",.5,0,0], 7:["Velocidad","km/h",1.25,0,0], 8:["Reducción ASC","%",3.125,0,0], 9:["Reducción EGS","%",3.125,0,0], 10:["Intervención MSR","%",.3906,0,0],
+  12:["Sonda antes cat.","V",.006,-.406,2], 13:["Sonda después cat.","V",.006,-.406,2] };
+function faultType(b){
+  const t = ["valor demasiado alto","valor demasiado bajo","señal defectuosa","valor no coherente"].filter((_, i) => b >> i & 1);
+  t.push(b & 0x40 ? "presente ahora" : "no presente ahora", b & 0x80 ? "esporádica" : "permanente");
+  if (b & 0x10) t.push("enciende Check Engine");
+  return t.join(", ");
+}
+function faultText(d, full){
+  const c = d[1], f = FAULTS[c], out = [`${hex([c])}  ${f ? f[0] : "Código que no está en la tabla"}`];
+  if (!full || d.length !== 25) return out[0];
+  out.push(`    Tipo: ${faultType(d[2])}`, `    Veces: ${d[3]}`);
+  if (f) for (let k = 0; k < 4; k++) {
+    const b = d.slice(5 + k * 5, 10 + k * 5);
+    if (b.every(x => !x)) continue;
+    const v = [1,2,3].map((n, i) => { const u = CONDS[f[n]]; return u ? `${u[0]} ${(b[i] * u[2] + u[3]).toFixed(u[4])} ${u[1]}` : ""; }).filter(Boolean);
+    if (v.length) out.push(`    Momento ${k + 1}: ${v.join(" · ")}`);
+  }
+  return out.join("\n");
+}
+async function readMemory(svc, raws){
+  const list = []; let prev = "", complete = false, end = "se llegó al límite de 20", none = false;
   try {
     for (let n = 1; n <= 20; n++) {
-      const r = await ds2([0x04, n], 3000), raw = hex(r.raw), body = hex(r.data);
-      raws.push(`04 ${hex([n])} → ${raw}`);
-      if (r.status === 0xA1) { end = "la DME está ocupada, intenta de nuevo"; break; }
-      if (r.status !== 0xA0) { end = `04 ${hex([n])}: ${r.statusText}`; complete = codes.length > 0; break; }
-      if (r.data.length < 2 || r.data[1] === 0) { end = `04 ${hex([n])}: sin falla`; complete = true; break; }
-      if (body === prev) { end = `04 ${hex([n])} repite la anterior`; complete = true; break; }
-      prev = body; codes.push(r.data[1]);
+      const r = await ds2([svc, n], 3000), body = hex(r.data);
+      raws.push(`${hex([svc, n])} → ${hex(r.raw)}`);
+      if (r.status !== 0xA0) { end = r.statusText; complete = list.length > 0 && r.status !== 0xA1; break; }
+      if (r.data.length < 2 || r.data[1] === 0) { end = "no hay más"; complete = true; none = !list.length; break; }
+      if (body === prev) { end = "se repite la anterior"; complete = true; break; }
+      prev = body; list.push(r.data);
       await sleep(100);
     }
-  } catch(e){ end = "✖ " + e.message; }
-  let txt = codes.length ? `Códigos leídos: ${codes.length}\n` + codes.map(c => `  ${hex([c])}  ${FAULT_NAMES[c] || "(sin descripción todavía)"}`).join("\n")
-                         : "No se leyó ningún código. Esto NO confirma que no haya fallas.";
-  if (!complete) txt += "\n⚠ La lista puede estar incompleta.";
-  out.textContent = `${txt}\n\nFin de la lectura: ${end}\n\nRespuestas de la DME:\n${raws.join("\n") || "(ninguna)"}`;
-  if (codes.length) {
+  } catch(e){ end = e.message; }
+  return { list, complete, end, none };
+}
+async function readFaults(){
+  const out = $("faultOut"), raws = [];
+  if (live) stopLive();
+  out.textContent = "Leyendo…";
+  const a = await readMemory(0x04, raws);
+  const b = tx ? await readMemory(0x14, raws) : { list:[], complete:false, end:"sin conexión" };
+  const part = (title, m, full) => `${title}\n` + (m.list.length ? m.list.map(d => "  " + faultText(d, full)).join("\n") : m.none ? "  Sin fallas." : "  No se pudo leer. Esto NO confirma que no haya fallas.")
+    + (m.complete ? "" : `\n  ⚠ Lectura incompleta: ${m.end}`);
+  out.textContent = [part("MEMORIA PRINCIPAL", a, true), part("MEMORIA SECUNDARIA (en prueba)", b, false), "Respuestas de la DME:\n" + raws.join("\n")].join("\n\n");
+  if (raws.length) {
     const h = JSON.parse(localStorage.getItem("e36faults") || "[]");
     h.unshift({ t: new Date().toLocaleString() + (tx instanceof SimTransport ? " (simulador)" : ""), raw: raws.join("\n  ") });
     localStorage.setItem("e36faults", JSON.stringify(h.slice(0, 30)));
-    faultsRead = complete; showFaultHist();
+    showFaultHist();
   }
+  faultsRead = a.complete;
 }
 async function clearFaults(){
   if (!faultsRead) { $("faultOut").textContent = "Primero toca «Leer códigos». Así queda guardado lo que había antes de borrar."; return; }

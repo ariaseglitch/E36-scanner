@@ -10,3 +10,8 @@ Funciona en Google Chrome para Android (WebUSB). Abrir: https://ariaseglitch.git
 - Simulador para probar sin el carro
 
 Mientras se escanea, el Gauge.S debe estar en "Restart to WiFi" o desconectado: ambos comparten la K-Line.
+
+## Fuentes de los códigos
+
+- Tabla de fallas y condiciones: descripción `DM524DS0` ("DME 5.2 fuer M44"), documentada en [emdzej/ediabasx-docs-sgbd](https://github.com/emdzej/ediabasx-docs-sgbd); traducción propia.
+- Memoria secundaria (servicio 0x14): [mushitaro/E46M3-Monitoring](https://github.com/mushitaro/E46M3-Monitoring) (MIT).
