@@ -66,6 +66,18 @@
       <button class="btn" id="btnDisc" onclick="disconnect()" disabled>Desconectar</button>
     </div>
     <div id="usbSupport" class="hint"></div>
+    <details style="margin-top:10px">
+      <summary>Opciones del cable</summary>
+      <p class="hint">Muchos cables KKL necesitan estas dos señales activas para encender la parte que habla con el carro. Déjalas marcadas salvo que te pida cambiarlas.</p>
+      <label class="chk"><input type="checkbox" id="optDtr" onchange="saveOpt('dtr', this.checked)"> DTR activo</label>
+      <label class="chk"><input type="checkbox" id="optRts" onchange="saveOpt('rts', this.checked)"> RTS activo</label>
+    </details>
+  </div>
+  <div class="card">
+    <h2>Prueba del cable</h2>
+    <p class="hint">Conectado al carro y con el switch en contacto. Manda 3 bytes por la K-Line y muestra si vuelven. No le pide nada a la DME.</p>
+    <div class="bar"><button class="btn" onclick="cableTest()" data-need="conn">Probar cable</button></div>
+    <pre id="cableOut">—</pre>
   </div>
   <div class="card">
     <h2>2. Identificar la DME</h2>
@@ -178,7 +190,7 @@ function decode(p, d){
    Transporte 1: cable KKL con chip FTDI (FT232R) vía WebUSB
    ===================================================================== */
 class FtdiTransport {
-  constructor(dev){ this.dev = dev; this.rx = []; this.reading = false; }
+  constructor(dev){ this.dev = dev; this.rx = []; this.reading = false; this.packets = 0; this.bytesIn = 0; }
   async ctrl(request, value, index = 0){
     const r = await this.dev.controlTransferOut({ requestType:"vendor", recipient:"device", request, value, index });
     if (r.status !== "ok") throw new Error("control " + request + " falló");
@@ -194,15 +206,21 @@ class FtdiTransport {
     await this.ctrl(4, 0x0208);     // 8 bits, paridad PAR (even), 1 stop → 8E1 (DS2)
     await this.ctrl(2, 0);          // sin control de flujo
     await this.ctrl(9, 2);          // latencia 2 ms
+    await this.setLines(opt("dtr"), opt("rts"));
     this.reading = true; this.loop();
+  }
+  async setLines(dtr, rts){         // muchos cables KKL necesitan DTR/RTS activos para encender la K-Line
+    await this.ctrl(1, 0x0100 | (dtr ? 1 : 0));
+    await this.ctrl(1, 0x0200 | (rts ? 2 : 0));
   }
   async loop(){
     while (this.reading) {
       try {
         const r = await this.dev.transferIn(1, 64);
         const b = new Uint8Array(r.data.buffer);
+        this.packets++;
         for (let i = 0; i < b.length; i += 64)            // cada paquete de 64 trae 2 bytes de estado al inicio
-          for (let j = i + 2; j < Math.min(i + 64, b.length); j++) this.rx.push(b[j]);
+          for (let j = i + 2; j < Math.min(i + 64, b.length); j++) { this.rx.push(b[j]); this.bytesIn++; }
       } catch(e){ if (this.reading) { log("Error de lectura USB: " + e.message, "err"); this.reading = false; onLost(); } }
     }
   }
@@ -287,7 +305,7 @@ async function ds2Now(payload, timeout){
   trace("→ " + hex(out));
   await tx.write(out);
   const echo = await tx.read(out.length, 500);     // la K-Line devuelve lo que enviamos
-  if (!echo) throw new Error("No volvió el eco: ¿cable conectado al carro y switch en contacto?");
+  if (!echo) throw new Error("No volvió el eco: ¿cable conectado al carro y switch en contacto?" + usbDiag());
   if (hex(echo) !== hex(out)) trace("  (eco distinto: " + hex(echo) + ")");
   const head = await tx.read(2, timeout);
   if (!head) throw new Error("La DME no respondió (tiempo agotado). ¿Está el gauge callado?");
@@ -329,6 +347,41 @@ function setConn(t, label, cls){
 }
 setConn(null);
 if (hasUsb) navigator.usb.addEventListener("disconnect", () => { if (tx instanceof FtdiTransport) { log("Cable desconectado", "err"); onLost(); } });
+
+/* =====================================================================
+   Opciones del cable y diagnóstico
+   ===================================================================== */
+const OPT_DEFAULT = { dtr:true, rts:true };
+function opt(k){ const v = localStorage.getItem("opt_" + k); return v === null ? OPT_DEFAULT[k] : v === "1"; }
+async function saveOpt(k, v){
+  localStorage.setItem("opt_" + k, v ? "1" : "0");
+  if (tx instanceof FtdiTransport) { try { await tx.setLines(opt("dtr"), opt("rts")); log(`DTR=${opt("dtr")?1:0} RTS=${opt("rts")?1:0} aplicado`); } catch(e){ log(e.message, "err"); } }
+}
+$("optDtr").checked = opt("dtr"); $("optRts").checked = opt("rts");
+function usbDiag(){
+  if (!(tx instanceof FtdiTransport)) return "";
+  return `\n[USB: ${tx.packets} paquetes leídos, ${tx.bytesIn} bytes de datos, en espera: ${hex(tx.rx.slice(0, 20)) || "nada"}]`;
+}
+async function cableTest(){
+  const out = $("cableOut"); out.textContent = "Probando…";
+  try {
+    await busy;
+    const p0 = tx.packets || 0;
+    tx.flush();
+    const test = [0x55, 0xAA, 0x01];
+    trace("→ (prueba) " + hex(test));
+    await tx.write(test);
+    await sleep(400);
+    const got = tx.rx.splice(0);
+    const pk = (tx.packets || 0) - p0;
+    let msg = `Enviado:  ${hex(test)}\nRecibido: ${hex(got) || "(nada)"}\nPaquetes USB en 0.4 s: ${pk}\nDTR=${opt("dtr")?1:0}  RTS=${opt("rts")?1:0}\n\n`;
+    if (tx instanceof FtdiTransport && pk === 0) msg += "✖ El chip USB no está enviando nada a la tablet. Desconecta y vuelve a conectar el cable.";
+    else if (hex(got).startsWith(hex(test))) msg += "✔ El cable y la K-Line funcionan (volvió el eco). Si la DME no responde, revisa que el gauge esté callado.";
+    else if (got.length) msg += "⚠ Volvieron bytes distintos: puede haber otro aparato hablando en la K-Line (¿el gauge?) o un ajuste de velocidad.";
+    else msg += "✖ No volvió nada. Prueba a cambiar DTR/RTS en «Opciones del cable», revisa que el switch esté en contacto y que el pin 16 del OBD tenga 12 V.";
+    out.textContent = msg;
+  } catch(e){ out.textContent = "✖ " + e.message; }
+}
 
 /* =====================================================================
    Identificación
