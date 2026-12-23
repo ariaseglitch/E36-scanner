@@ -46,6 +46,10 @@
   .file { display:flex; gap:8px; align-items:center; padding:10px 0; border-bottom:1px solid var(--line); }
   .file:last-child { border-bottom:0; } .file .name { margin-right:auto; word-break:break-all; }
   .rec { color:var(--red); font-weight:700; }
+  .copybar { display:flex; gap:6px; justify-content:flex-end; margin-top:6px; }
+  .copybar .btn { padding:6px 10px; font-size:13px; }
+  .toast { position:fixed; left:50%; bottom:90px; transform:translateX(-50%); background:#30a46c; color:#fff; padding:10px 16px; border-radius:10px; font-size:14px; z-index:50; opacity:0; transition:opacity .2s; pointer-events:none; }
+  .toast.show { opacity:1; }
 </style>
 </head>
 <body>
@@ -88,6 +92,8 @@
     <pre id="identOut">—</pre>
   </div>
   <div class="card">
+    <div class="bar"><button class="btn pri" onclick="copyText(fullReport(), 'Reporte copiado: pégalo en el chat')">📋 Copiar reporte completo</button>
+      <button class="btn" onclick="shareText(fullReport())">↗ Compartir reporte</button></div>
     <h2>Registro de comunicación</h2>
     <div class="bar"><label class="chk"><input type="checkbox" id="traceOn" checked> Mostrar bytes enviados y recibidos</label>
       <button class="btn" onclick="$('trace').textContent=''">Limpiar</button></div>
@@ -148,6 +154,7 @@
 </section>
 </main>
 
+<div class="toast" id="toast"></div>
 <nav>
   <button class="active" data-tab="conn"><span>🔌</span>Conectar</button>
   <button data-tab="live"><span>📈</span>En vivo</button>
@@ -550,6 +557,42 @@ async function sendConsole(){
   if (!SAFE.includes(norm) && !confirm(`Vas a enviar ${norm} a la DME. ¿Continuar?`)) return;
   try { const r = await ds2(bytes, 3000); $("consoleOut").textContent = `→ ${hex(frame(bytes))}\n← ${hex(r.raw)}\nEstado: ${r.statusText}\nDatos: ${hex(r.data)}`; }
   catch(e){ $("consoleOut").textContent = "✖ " + e.message; }
+}
+
+/* =====================================================================
+   Copiar / compartir resultados (para mandarlos al chat)
+   ===================================================================== */
+const OUTPUTS = { identOut:"Identificación", cableOut:"Prueba / autodiagnóstico", trace:"Registro de comunicación",
+                  rawLive:"Bytes en vivo", faultOut:"Códigos", consoleOut:"Consola" };
+function toast(msg){ const t = $("toast"); t.textContent = msg; t.classList.add("show"); setTimeout(() => t.classList.remove("show"), 1800); }
+async function copyText(text, msg = "Copiado ✔"){
+  try { await navigator.clipboard.writeText(text); }
+  catch {                                                   // respaldo para navegadores sin permiso de portapapeles
+    const ta = document.createElement("textarea"); ta.value = text; ta.style.position = "fixed"; ta.style.opacity = "0";
+    document.body.appendChild(ta); ta.select(); document.execCommand("copy"); ta.remove();
+  }
+  toast(msg);
+}
+async function shareText(text){
+  if (navigator.share) { try { await navigator.share({ title:"E36 Scanner", text }); } catch {} }
+  else copyText(text, "Tu navegador no permite compartir; lo copié al portapapeles");
+}
+function fullReport(){
+  const conn = $("connTxt").textContent;
+  let r = `E36 Scanner — ${new Date().toLocaleString()}\nConexión: ${conn}  DTR=${opt("dtr")?1:0} RTS=${opt("rts")?1:0}\n${navigator.userAgent}\n`;
+  for (const [id, name] of Object.entries(OUTPUTS)) {
+    const t = $(id).textContent.trim();
+    if (t && t !== "—") r += `\n===== ${name} =====\n${t}\n`;
+  }
+  return r;
+}
+for (const [id, name] of Object.entries(OUTPUTS)) {          // botones debajo de cada cuadro
+  const bar = document.createElement("div"); bar.className = "copybar";
+  bar.innerHTML = `<button class="btn">📋 Copiar</button>` + (navigator.share ? `<button class="btn">↗ Compartir</button>` : "");
+  const [c, sh] = bar.querySelectorAll("button");
+  c.onclick = () => copyText(`${name}:\n${$(id).textContent}`);
+  if (sh) sh.onclick = () => shareText(`${name}:\n${$(id).textContent}`);
+  $(id).after(bar);
 }
 
 /* =====================================================================
