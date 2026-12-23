@@ -54,7 +54,7 @@
 </head>
 <body>
 <div class="top">
-  <h1>E36 Scanner · M44 / M5.2 <small style="color:var(--dim);font-weight:400;font-size:12px">v15</small></h1>
+  <h1>E36 Scanner · M44 / M5.2 <small style="color:var(--dim);font-weight:400;font-size:12px">v16</small></h1>
   <span id="connTxt">desconectado</span><div class="dot" id="dot"></div>
 </div>
 
@@ -798,7 +798,7 @@ async function readFaults(){
 const MODULES = [[0x56,"ABS / control de tracción"],[0x36,"ABS (versión antigua)"],[0xA4,"Airbag (SRS)"],[0x44,"Inmovilizador (EWS)"],[0x80,"Tablero de instrumentos"],
   [0x32,"Transmisión automática"],[0x00,"Módulo de carrocería / cierre"],[0x59,"Clima (manual)"],[0x5B,"Clima (automático)"],[0xCD,"Computadora de a bordo"]];
 /* Lectura de fallas de cada módulo (siempre servicio 04).
-   EWS y carrocería: 04 00 → cantidad (carrocería añade semana y año del último borrado); 04 n → registro n.
+   EWS y carrocería: 04 00 → cantidad (carrocería añade semana y año del último borrado); 04 01 → registros.
    ABS MK20: 04 01 devuelve todo junto; el formato del registro está sin confirmar. */
 function ewsName(c){
   const k = c >> 4, t = ["identificación incorrecta","contraseña incorrecta","código variable incorrecto","tolerancia del código variable ampliada","error de comunicación con la antena de la llave"][c & 15];
@@ -813,11 +813,12 @@ async function readModuleFaults(addr, show){
     if (r.status !== 0xA0 || !r.data.length) return;
     const n = r.data[0];
     show(n ? `   Registros guardados: ${n}` : "   Sin fallas guardadas.");
-    for (let k = 1; k <= Math.min(n, 16); k++) {
-      const e = await ask([4, k]);
-      if (e.status !== 0xA0) break;
-      if (addr === 0x44 && e.data.length) show(`      ${hex([e.data[0]])} = ${ewsName(e.data[0])} (por confirmar)`);
-    }
+    if (!n) return;
+    const e = await ask([4, 1]);                               // [cantidad] + [código][info] por registro (visto en un EWS real)
+    if (e.status !== 0xA0 || addr !== 0x44) return;
+    const b = e.data.slice(1);
+    if (e.data[0] !== n || b.length !== 2 * n) { show("   (formato no reconocido)"); return; }
+    for (let k = 0; k < b.length; k += 2) show(`      ${hex([b[k]])}  ${ewsName(b[k])} · veces: ${b[k+1] & 0x1F}`);
     return;
   }
   if (addr === 0x56) { await ask([4, 1]); show("   (todavía no sé traducir esta respuesta del ABS)"); return; }
