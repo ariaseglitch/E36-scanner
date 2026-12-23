@@ -54,7 +54,7 @@
 </head>
 <body>
 <div class="top">
-  <h1>E36 Scanner · M44 / M5.2 <small style="color:var(--dim);font-weight:400;font-size:12px">v6</small></h1>
+  <h1>E36 Scanner · M44 / M5.2 <small style="color:var(--dim);font-weight:400;font-size:12px">v7</small></h1>
   <span id="connTxt">desconectado</span><div class="dot" id="dot"></div>
 </div>
 
@@ -126,6 +126,8 @@
     </div>
     <div class="warnbox">⚠️ <b>Experimental:</b> los comandos de lectura (<span class="mono">04</span>) y borrado (<span class="mono">05</span>) de fallas son los estándar de DS2 para DMEs BMW, pero todavía no están confirmados en tu M5.2. Por ahora se muestra la respuesta en bytes; cuando la veamos con tu carro, agrego la traducción a códigos. Borrar también reinicia lo aprendido por la DME (mezcla y ralentí).</div>
     <pre id="faultOut">—</pre>
+    <h2 style="margin-top:14px">Lecturas guardadas</h2>
+    <pre id="faultHist">—</pre>
   </div>
 </section>
 
@@ -305,6 +307,7 @@ function frame(payload, addr = DME){
 const STATUS = { 0xA0:"OK", 0xA1:"ocupado", 0xA2:"comando rechazado", 0xB0:"parámetro incorrecto", 0xFF:"error" };
 
 let tx = null, busy = Promise.resolve();
+let faultsRead = false;                            // no se permite borrar sin una lectura válida guardada
 function ds2(payload, timeout = 1500){            // las peticiones se encolan para no mezclarse
   const job = busy.then(() => ds2Now(payload, timeout));
   busy = job.catch(() => {});
@@ -382,7 +385,7 @@ async function autoReconnect(){
   if (!tx) { $("connTxt").textContent = "desconectado"; $("dot").className = "dot"; if (rec) toggleRec(); }
 }
 function setConn(t, label, cls){
-  tx = t;
+  tx = t; faultsRead = false;
   $("dot").className = "dot " + (t ? cls : "");
   $("connTxt").textContent = t ? label : "desconectado";
   $("btnDisc").disabled = !t;
@@ -581,16 +584,29 @@ listLogs();
 /* =====================================================================
    Códigos de falla (experimental)
    ===================================================================== */
+function showFaultHist(){
+  const h = JSON.parse(localStorage.getItem("e36faults") || "[]");
+  $("faultHist").textContent = h.length ? h.map(x => `${x.t}\n  ${x.raw}`).join("\n") : "—";
+}
 async function readFaults(){
   $("faultOut").textContent = "Leyendo…";
   try {
     const r = await ds2([0x04], 3000);
+    const ok = r.status === 0xA0;
+    if (ok) {
+      const h = JSON.parse(localStorage.getItem("e36faults") || "[]");
+      h.unshift({ t: new Date().toLocaleString() + (tx instanceof SimTransport ? " (simulador)" : ""), raw: hex(r.raw) });
+      localStorage.setItem("e36faults", JSON.stringify(h.slice(0, 30)));
+      faultsRead = true; showFaultHist();
+    }
     $("faultOut").textContent = `Estado: ${r.statusText}\nDatos (${r.data.length} bytes): ${hex(r.data)}\n\n` +
-      (r.data.length <= 1 && r.data[0] === 0 ? "Parece que no hay códigos guardados." :
-       "Copia estos bytes y mándamelos para traducirlos a códigos.");
+      (!ok ? "La DME no aceptó este comando. Copia el reporte y mándamelo." :
+       r.data.length === 1 && r.data[0] === 0 ? "Parece que no hay códigos guardados (por confirmar)." :
+       "Lectura guardada. Copia estos bytes y mándalos para traducirlos.");
   } catch(e){ $("faultOut").textContent = "✖ " + e.message; }
 }
 async function clearFaults(){
+  if (!faultsRead) { $("faultOut").textContent = "Primero toca «Leer códigos». Así queda guardado lo que había antes de borrar."; return; }
   if (!confirm("¿Borrar la memoria de fallas de la DME?\n\nTambién reinicia lo aprendido (mezcla y ralentí). Hazlo con el motor apagado y el switch en contacto.")) return;
   if (!confirm("¿Seguro? Esta acción no se puede deshacer.")) return;
   try { const r = await ds2([0x05], 3000); $("faultOut").textContent = `Borrado → estado: ${r.statusText}\n${hex(r.raw)}\n\nVuelve a leer para confirmar.`; }
@@ -612,11 +628,13 @@ async function sendConsole(){
   catch(e){ $("consoleOut").textContent = "✖ " + e.message; }
 }
 
+showFaultHist();
+
 /* =====================================================================
    Copiar / compartir resultados (para mandarlos al chat)
    ===================================================================== */
 const OUTPUTS = { identOut:"Identificación", cableOut:"Prueba / autodiagnóstico", trace:"Registro de comunicación",
-                  rawLive:"Bytes en vivo", faultOut:"Códigos", consoleOut:"Consola" };
+                  rawLive:"Bytes en vivo", faultOut:"Códigos", faultHist:"Lecturas de códigos guardadas", consoleOut:"Consola" };
 function toast(msg){ const t = $("toast"); t.textContent = msg; t.classList.add("show"); setTimeout(() => t.classList.remove("show"), 1800); }
 async function copyText(text, msg = "Copiado ✔"){
   try { await navigator.clipboard.writeText(text); }
