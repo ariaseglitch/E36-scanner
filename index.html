@@ -76,7 +76,9 @@
   <div class="card">
     <h2>Prueba del cable</h2>
     <p class="hint">Conectado al carro y con el switch en contacto. Manda 3 bytes por la K-Line y muestra si vuelven. No le pide nada a la DME.</p>
-    <div class="bar"><button class="btn" onclick="cableTest()" data-need="conn">Probar cable</button></div>
+    <div class="bar"><button class="btn" onclick="cableTest()" data-need="conn">Probar cable</button>
+      <button class="btn pri" onclick="autoDiag()" data-need="conn">🩺 Autodiagnóstico</button></div>
+    <p class="hint">El autodiagnóstico prueba varias formas de hablarle a la DME (unos 15 segundos) y muestra cuál responde. Solo usa comandos de lectura.</p>
     <pre id="cableOut">—</pre>
   </div>
   <div class="card">
@@ -208,6 +210,9 @@ class FtdiTransport {
     await this.ctrl(9, 2);          // latencia 2 ms
     await this.setLines(opt("dtr"), opt("rts"));
     this.reading = true; this.loop();
+  }
+  async setFormat(parity){          // 0 = sin paridad, 2 = par (even)
+    await this.ctrl(4, 0x0008 | (parity << 8));
   }
   async setLines(dtr, rts){         // muchos cables KKL necesitan DTR/RTS activos para encender la K-Line
     await this.ctrl(1, 0x0100 | (dtr ? 1 : 0));
@@ -381,6 +386,45 @@ async function cableTest(){
     else msg += "✖ No volvió nada. Prueba a cambiar DTR/RTS en «Opciones del cable», revisa que el switch esté en contacto y que el pin 16 del OBD tenga 12 V.";
     out.textContent = msg;
   } catch(e){ out.textContent = "✖ " + e.message; }
+}
+
+async function rawExchange(bytes, waitMs){
+  tx.flush(); await tx.write(bytes); await sleep(waitMs);
+  const got = tx.rx.splice(0);
+  const echoOk = hex(got.slice(0, bytes.length)) === hex(bytes);
+  return { got, echoOk, reply: echoOk ? got.slice(bytes.length) : got };
+}
+async function autoDiag(){
+  const out = $("cableOut");
+  if (live) stopLive();
+  await busy;
+  const lines = [];
+  const show = s => { lines.push(s); out.textContent = lines.join("\n"); };
+  show("Autodiagnóstico… (no desconectes nada)");
+  const tests = [
+    { name:"Identificación DS2",     msg: frame([0x00]) },
+    { name:"Datos en vivo (gauge)",  msg: frame([0x0B, 0x03]) },
+    { name:"Memoria de fallas",      msg: frame([0x04]) },
+  ];
+  const formats = tx instanceof FtdiTransport ? [[2, "8E1 (paridad par)"], [0, "8N1 (sin paridad)"]] : [[2, "simulador"]];
+  let anyReply = false;
+  for (const [par, label] of formats) {
+    if (tx instanceof FtdiTransport) await tx.setFormat(par);
+    show(`\n— Formato ${label}`);
+    for (const t of tests) {
+      try {
+        const r = await rawExchange(t.msg, 1200);
+        const status = !r.got.length ? "nada" : !r.echoOk ? "eco raro" : r.reply.length ? "RESPONDIÓ ✔" : "solo eco";
+        if (r.echoOk && r.reply.length) anyReply = true;
+        show(`${t.name}: ${status}\n   → ${hex(t.msg)}\n   ← ${hex(r.got) || "-"}`);
+      } catch(e){ show(`${t.name}: error ${e.message}`); }
+      await sleep(250);
+    }
+  }
+  if (tx instanceof FtdiTransport) await tx.setFormat(2);   // volver al formato DS2
+  show("\n" + (anyReply ? "✔ La DME respondió en al menos una prueba. Mándame captura de todo esto."
+                         : "✖ La DME no respondió a nada. Mándame captura; revisamos conexión del pin 7 y el gauge.")
+       + `\n${usbDiag().trim()}  DTR=${opt("dtr")?1:0} RTS=${opt("rts")?1:0}`);
 }
 
 /* =====================================================================
