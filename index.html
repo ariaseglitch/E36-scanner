@@ -54,7 +54,7 @@
 </head>
 <body>
 <div class="top">
-  <h1>E36 Scanner · M44 / M5.2 <small style="color:var(--dim);font-weight:400;font-size:12px">v9</small></h1>
+  <h1>E36 Scanner · M44 / M5.2 <small style="color:var(--dim);font-weight:400;font-size:12px">v10</small></h1>
   <span id="connTxt">desconectado</span><div class="dot" id="dot"></div>
 </div>
 
@@ -146,6 +146,19 @@
   </div>
 </section>
 
+<section class="tab" id="tab-listen">
+  <div class="card">
+    <h2>👂 Escuchar otro escáner</h2>
+    <p class="hint">Mi app se queda callada y anota lo que tu otro escáner y la DME se dicen. Los dos tienen que estar conectados al carro al mismo tiempo.</p>
+    <div class="bar">
+      <button class="btn pri" id="btnListen" onclick="toggleListen()" data-need="conn">👂 Empezar a escuchar</button>
+      <select id="listenFmt"><option value="ds2">BMW (9600)</option><option value="kwp">OBD2 (10400)</option></select>
+    </div>
+    <div id="listenInfo" class="hint"></div>
+    <pre id="listenOut">—</pre>
+  </div>
+</section>
+
 <!-- ================= REGISTROS ================= -->
 <section class="tab" id="tab-logs">
   <div class="card">
@@ -162,6 +175,7 @@
   <button data-tab="live"><span>📈</span>En vivo</button>
   <button data-tab="codes"><span>⚠️</span>Códigos</button>
   <button data-tab="console"><span>⌨️</span>Consola</button>
+  <button data-tab="listen"><span>👂</span>Escuchar</button>
   <button data-tab="logs"><span>💾</span>Registros</button>
 </nav>
 
@@ -220,6 +234,7 @@ class FtdiTransport {
     await this.setLines(opt("dtr"), opt("rts"));
     this.reading = true; this.loop();
   }
+  async setBaud(value){ await this.ctrl(3, value); }
   async setFormat(parity){          // 0 = sin paridad, 2 = par (even)
     await this.ctrl(4, 0x0008 | (parity << 8));
   }
@@ -312,6 +327,7 @@ function frame(payload, addr = DME){
 const STATUS = { 0xA0:"OK", 0xA1:"ocupado", 0xA2:"comando rechazado", 0xB0:"parámetro incorrecto", 0xFF:"error" };
 
 let tx = null, busy = Promise.resolve();
+let listening = false;                             // modo escucha: no se transmite nada
 let faultsRead = false;                            // no se permite borrar sin una lectura válida guardada
 function ds2(payload, timeout = 1500){            // las peticiones se encolan para no mezclarse
   const job = busy.then(() => ds2Now(payload, timeout));
@@ -320,6 +336,7 @@ function ds2(payload, timeout = 1500){            // las peticiones se encolan p
 }
 async function ds2Now(payload, timeout){
   if (!tx) throw new Error("No hay conexión");
+  if (listening) throw new Error("Estás en modo escucha: detenlo primero");
   const out = frame(payload);
   tx.flush();
   trace("→ " + hex(out));
@@ -390,7 +407,7 @@ async function autoReconnect(){
   if (!tx) { $("connTxt").textContent = "desconectado"; $("dot").className = "dot"; if (rec) toggleRec(); }
 }
 function setConn(t, label, cls){
-  tx = t; faultsRead = false;
+  tx = t; faultsRead = false; listening = false;
   $("dot").className = "dot " + (t ? cls : "");
   $("connTxt").textContent = t ? label : "desconectado";
   $("btnDisc").disabled = !t;
@@ -420,6 +437,7 @@ async function cableTest(){
   const out = $("cableOut"); out.textContent = "Probando…";
   try {
     await busy;
+    if (listening) throw new Error("Estás en modo escucha: detenlo primero");
     const p0 = tx.packets || 0;
     tx.flush();
     const test = [0x55, 0xAA, 0x01];
@@ -438,6 +456,7 @@ async function cableTest(){
 }
 
 async function rawExchange(bytes, waitMs){
+  if (listening) throw new Error("Estás en modo escucha: detenlo primero");
   tx.flush(); await tx.write(bytes); await sleep(waitMs);
   const got = tx.rx.splice(0);
   const echoOk = hex(got.slice(0, bytes.length)) === hex(bytes);
@@ -633,6 +652,61 @@ async function clearFaults(){
 }
 
 /* =====================================================================
+   Modo escucha: solo recibe. Separa tramas DS2 válidas (largo + XOR) del resto.
+   ===================================================================== */
+function parseFrames(b){                            // b = [{v, t}]
+  const out = []; let i = 0, junk = [];
+  const flush = () => { if (junk.length) { out.push({ t: junk[0].t, bytes: junk.map(x => x.v), ok:false }); junk = []; } };
+  while (i < b.length) {
+    const len = i + 1 < b.length ? b[i+1].v : 0;
+    if (len >= 4 && i + len <= b.length) {
+      const f = b.slice(i, i + len).map(x => x.v);
+      if (f.slice(0, -1).reduce((a, c) => a ^ c, 0) === f[len-1] && f.some(v => v)) { flush(); out.push({ t: b[i].t, bytes:f, ok:true }); i += len; continue; }
+    }
+    if (junk.length && b[i].t - junk[junk.length-1].t > 60) flush();
+    junk.push(b[i++]);
+  }
+  flush(); return out;
+}
+function listenText(b){
+  const fr = parseFrames(b), lines = [];
+  for (const f of fr) {
+    const h = hex(f.bytes), last = lines[lines.length-1];
+    if (last && last.h === h) { last.n++; continue; }
+    lines.push({ h, n:1, t:f.t, ok:f.ok });
+  }
+  return { valid: fr.filter(f => f.ok).length,
+           text: lines.map(l => `${l.t.toFixed(0).padStart(6)} ms ${l.ok ? " " : "?"} ${l.h}${l.n > 1 ? "  ×" + l.n : ""}`).join("\n") };
+}
+async function toggleListen(){
+  if (listening) { listening = false; return; }
+  if (live) stopLive();
+  await busy;
+  const t = tx; if (!t) return;
+  const usb = t instanceof FtdiTransport, kwp = $("listenFmt").value === "kwp", buf = [], t0 = performance.now();
+  let shown = -1, tick = 0;
+  try { if (usb) { await t.setBaud(kwp ? 0x4120 : 0x4138); await t.setFormat(kwp ? 0 : 2); } }
+  catch(e){ $("listenInfo").textContent = "✖ " + e.message; return; }
+  listening = true; keepAwake(true); t.flush();
+  $("btnListen").textContent = "⏹ Detener"; $("listenOut").textContent = "—"; $("listenFmt").disabled = true;
+  while (listening && tx === t && buf.length < 20000) {
+    const now = performance.now() - t0;
+    for (const v of t.rx.splice(0)) buf.push({ v, t: now });
+    if (++tick % 40 === 0 && buf.length !== shown) { shown = buf.length; $("listenOut").textContent = listenText(buf.slice(-600)).text || "—"; }
+    $("listenInfo").textContent = `Escuchando… ${(now/1000).toFixed(0)} s · ${buf.length} bytes recibidos`;
+    await sleep(5);
+  }
+  listening = false; keepAwake(false);
+  const r = listenText(buf);
+  $("listenOut").textContent = r.text || "—";
+  $("listenInfo").textContent = !buf.length ? "No se oyó nada. Puede que los dos conectores no estén unidos entre sí."
+    : r.valid ? `Listo: ${buf.length} bytes, ${r.valid} mensajes BMW reconocidos. Toca Copiar.`
+    : `Se oyeron ${buf.length} bytes, pero ningún mensaje BMW. Copia el resultado y prueba con la otra velocidad.`;
+  $("btnListen").textContent = "👂 Empezar a escuchar"; $("listenFmt").disabled = false;
+  if (usb && tx === t) { try { await t.setBaud(0x4138); await t.setFormat(2); } catch {} t.flush(); }
+}
+
+/* =====================================================================
    Consola
    ===================================================================== */
 const SAFE = ["00", "04", "0B 03"];
@@ -653,7 +727,7 @@ showFaultHist();
    Copiar / compartir resultados (para mandarlos al chat)
    ===================================================================== */
 const OUTPUTS = { identOut:"Identificación", cableOut:"Prueba / autodiagnóstico", trace:"Registro de comunicación",
-                  rawLive:"Bytes en vivo", faultOut:"Códigos", faultHist:"Lecturas de códigos guardadas", consoleOut:"Consola" };
+                  rawLive:"Bytes en vivo", faultOut:"Códigos", faultHist:"Lecturas de códigos guardadas", consoleOut:"Consola", listenOut:"Escucha de otro escáner" };
 function toast(msg){ const t = $("toast"); t.textContent = msg; t.classList.add("show"); setTimeout(() => t.classList.remove("show"), 1800); }
 async function copyText(text, msg = "Copiado ✔"){
   try { await navigator.clipboard.writeText(text); }
