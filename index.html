@@ -54,7 +54,7 @@
 </head>
 <body>
 <div class="top">
-  <h1>E36 Scanner · M44 / M5.2 <small style="color:var(--dim);font-weight:400;font-size:12px">v14</small></h1>
+  <h1>E36 Scanner · M44 / M5.2 <small style="color:var(--dim);font-weight:400;font-size:12px">v15</small></h1>
   <span id="connTxt">desconectado</span><div class="dot" id="dot"></div>
 </div>
 
@@ -797,27 +797,37 @@ async function readFaults(){
 /* Otros módulos: solo identificación (00) y lectura de fallas (04). Nunca se envía 05 ni ningún otro comando. */
 const MODULES = [[0x56,"ABS / control de tracción"],[0x36,"ABS (versión antigua)"],[0xA4,"Airbag (SRS)"],[0x44,"Inmovilizador (EWS)"],[0x80,"Tablero de instrumentos"],
   [0x32,"Transmisión automática"],[0x00,"Módulo de carrocería / cierre"],[0x59,"Clima (manual)"],[0x5B,"Clima (automático)"],[0xCD,"Computadora de a bordo"]];
-/* Lectura de fallas de cada módulo (siempre servicio 04). ABS MK20: 04 01. EWS: 04 00. Otros: se prueban las formas de lectura. */
-const MOD_READ = { 0x56:[[4,1]], 0x44:[[4,0]] };
+/* Lectura de fallas de cada módulo (siempre servicio 04).
+   EWS y carrocería: 04 00 → cantidad (carrocería añade semana y año del último borrado); 04 n → registro n.
+   ABS MK20: 04 01 devuelve todo junto; el formato del registro está sin confirmar. */
+function ewsName(c){
+  const k = c >> 4, t = ["identificación incorrecta","contraseña incorrecta","código variable incorrecto","tolerancia del código variable ampliada","error de comunicación con la antena de la llave"][c & 15];
+  if (t && k <= 9) return `Llave n.º ${k}: ${t}`;
+  return { 0x0F:"Reinicio por corte de corriente", 0x1F:"Reinicio interno (reloj)", 0x2F:"Reinicio interno (watchdog)", 0x3F:"Reinicio interno (instrucción inválida)", 0x7F:"Interrupción interna", 0xFF:"Reinicio general",
+           0x0E:"Código variable del motor (DME) dañado", 0x1E:"Código variable del motor (DME) perdido" }[c] || "código que no está en la tabla";
+}
 async function readModuleFaults(addr, show){
-  for (const cmd of MOD_READ[addr] || [[4],[4,1],[4,0]]) {
+  const ask = async cmd => { const r = await ds2(cmd, 2500, addr); show(`   ${hex(cmd)} → ${hex(r.raw)}  ${r.statusText}`); await sleep(120); return r; };
+  if (addr === 0x44 || addr === 0x00) {
+    const r = await ask([4, 0]);
+    if (r.status !== 0xA0 || !r.data.length) return;
+    const n = r.data[0];
+    show(n ? `   Registros guardados: ${n}` : "   Sin fallas guardadas.");
+    for (let k = 1; k <= Math.min(n, 16); k++) {
+      const e = await ask([4, k]);
+      if (e.status !== 0xA0) break;
+      if (addr === 0x44 && e.data.length) show(`      ${hex([e.data[0]])} = ${ewsName(e.data[0])} (por confirmar)`);
+    }
+    return;
+  }
+  if (addr === 0x56) { await ask([4, 1]); show("   (todavía no sé traducir esta respuesta del ABS)"); return; }
+  for (const cmd of [[4],[4,1],[4,0]]) {
     try {
-      const r = await ds2(cmd, 2500, addr);
-      show(`   ${hex(cmd)} → ${hex(r.raw)}  ${r.statusText}`);
-      if (r.status === 0xA0) {
-        if (addr === 0x5B && r.data.length === 1 && r.data[0] === 0) show("   Parece que no tiene fallas guardadas.");
-        let prev = hex(r.data);
-        for (let n = 2; addr === 0x56 && n <= 6; n++) {        // siguientes entradas del ABS
-          await sleep(120);
-          const q = await ds2([4, n], 2500, addr);
-          show(`   ${hex([4, n])} → ${hex(q.raw)}  ${q.statusText}`);
-          if (q.status !== 0xA0 || hex(q.data) === prev) break;
-          prev = hex(q.data);
-        }
-        return;
-      }
+      const r = await ask(cmd);
+      if (r.status !== 0xA0) continue;
+      if (addr === 0x5B && r.data.length === 1 && r.data[0] === 0) show("   Sin fallas guardadas.");
+      return;
     } catch(e){ if (!tx || e.message.startsWith("No volvió")) throw e; show(`   ${hex(cmd)} → ${e.message}`); }
-    await sleep(120);
   }
 }
 async function scanModules(){
@@ -836,8 +846,8 @@ async function scanModules(){
     found++;
     show(`✔ ${name} (${hex([addr])})\n   Identificación: ${hex(id.raw)}\n   Texto: ${String.fromCharCode(...id.data.map(b => b >= 32 && b < 127 ? b : 46))}`);
     await sleep(150);
-    show("   Fallas (sin traducir):");
-    try { await readModuleFaults(addr, show); } catch(e){ aborted = e.message; break; }
+    show("   Fallas:");
+    try { await readModuleFaults(addr, show); } catch(e){ if (!tx || e.message.startsWith("No volvió")) { aborted = e.message; break; } show("   " + e.message); }
     show("");
     await sleep(150);
   }
