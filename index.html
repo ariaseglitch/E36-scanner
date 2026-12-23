@@ -92,11 +92,12 @@
 </head>
 <body>
 <div class="top">
-  <h1>E36 Scanner<small>v25</small></h1>
+  <h1>E36 Scanner<small>v26</small></h1>
   <div class="pill"><span class="dot" id="dot"></span><span id="connTxt">desconectado</span></div>
 </div>
 
 <main>
+<div class="warnbox" id="busWarn" role="alert" style="margin-bottom:14px" hidden></div>
 <!-- ================= INICIO ================= -->
 <section class="tab active" id="tab-conn">
   <div class="hero">
@@ -619,6 +620,7 @@ async function rawExchange(bytes, waitMs){
 async function autoDiag(){
   const out = $("cableOut");
   if (live) stopLive();
+  batRun = false;
   await busy;
   const lines = [];
   const show = s => { lines.push(s); out.textContent = lines.join("\n"); };
@@ -708,6 +710,7 @@ function stopLive(){ live = false; wasLive = false; $("btnLive").textContent = "
 async function startLive(){
   batRun = false;
   live = true; frames = 0; tStart = performance.now(); $("btnLive").textContent = "Pausar"; keepAwake(true);
+  await gaugeTalking(); tStart = performance.now();
   while (live && tx) {
     try {
       const r = await ds2([0x0B, 0x03]);
@@ -771,6 +774,7 @@ async function batTest(){
   let buf = [], stage = "rest", since = 0, cranked = false, silent = 0, end = "Prueba detenida.";
   const next = k => { stage = k; buf = []; since = performance.now(); };
   const steady = ms => performance.now() - since > ms && buf.length > 8;
+  await gaugeTalking();
   next("rest"); help("Midiendo en reposo. No enciendas el motor todavía."); batDraw(stage);
   while (batRun && tx) {
     let d;
@@ -1056,6 +1060,15 @@ function showMod(k, groups, raw){
   $(k + "Out").textContent = groups.map(g => (g.title ? g.title + "\n" : "") + [...g.items.map(t => "  " + t), g.none ? "  Sin fallas." : "", g.note || g.warn ? "  ⚠ " + (g.note || g.warn) : ""].filter(Boolean).join("\n")).join("\n\n") + "\n\nRespuestas:\n" + (raw || "(ninguna)");
 }
 const esc = t => String(t).replace(/[&<>"]/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;" }[c]));
+/* La K-Line es un solo cable: si el gauge está preguntando al mismo tiempo, las respuestas chocan. Solo escucha, no envía nada. */
+async function gaugeTalking(){
+  await busy; const t = tx; if (!t || listening) return false;
+  t.flush(); await sleep(350);
+  const on = tx === t && hex(t.rx).includes(hex(frame([0x0B, 0x03])));
+  $("busWarn").textContent = on ? "El gauge (u otro aparato) está hablando con el motor por el mismo cable, y las lecturas pueden fallar. Ponlo en «Restart to WiFi» o desconéctalo, y vuelve a intentar." : "";
+  $("busWarn").hidden = !on;
+  return on;
+}
 let modBusy = false;
 /* ---------- Inicio: resumen del carro ---------- */
 const ZONES = { dme:[1625, 560], abs:[1685, 808], ews:[1050, 640], gm:[790, 640], ihka:[1110, 440] };      // posición en el dibujo
@@ -1092,12 +1105,12 @@ function drawHome(){
 }
 ready = true; drawHome();
 
-async function exclusive(fn){                      // una sola lectura o borrado a la vez
+async function exclusive(fn, writes){                      // una sola lectura o borrado a la vez
   if (modBusy) return;
   modBusy = true; batRun = false; if (live) stopLive();
   $("car").classList.add("scanning"); drawHome();
   const bs = document.querySelectorAll("#tab-codes [data-need=conn], #btnAll"); bs.forEach(b => b.disabled = true);
-  try { await fn(); } finally { modBusy = false; $("car").classList.remove("scanning"); busyZone(null); for (const k in modState) setZone(k, modState[k].cls, modState[k].text); drawHome(); bs.forEach(b => b.disabled = !tx); }
+  try { if (await gaugeTalking() && writes) { scrollTo(0, 0); return; } await fn(); } finally { modBusy = false; $("car").classList.remove("scanning"); busyZone(null); for (const k in modState) setZone(k, modState[k].cls, modState[k].text); drawHome(); bs.forEach(b => b.disabled = !tx); }
 }
 const cableLost = e => !tx || /^(No volvió|No hay|Estás)/.test(e.message);
 async function readOne(k){
@@ -1262,7 +1275,7 @@ async function scanModules(){
 /* Borra solo las fallas del ABS/ASC (56 04 05 57): lee, guarda copia, confirma, borra y vuelve a leer. */
 const absList = d => { const c = []; for (let k = 0; k < d.length; k += 3) if (d[k]) c.push(d[k]); return c; };
 const absText = x => `${hex([x])}  ${ABS_FAULTS[x] || "Código que no está en la tabla"}`;
-const clearAbs = () => exclusive(clearAbsNow);
+const clearAbs = () => exclusive(clearAbsNow, true);
 async function clearAbsNow(){
   const raws = [];
   const names = c => c.map(x => "   " + absText(x)).join("\n") || "   (ninguno)";
@@ -1306,7 +1319,7 @@ const clearFaults = () => exclusive(async () => {
   await sleep(800);
   await readFaults();
   info.textContent += ` · después de borrar (respuesta: ${r.statusText})`;
-});
+}, true);
 
 /* =====================================================================
    Modo escucha: solo recibe. Separa tramas DS2 válidas (largo + XOR) del resto.
