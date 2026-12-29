@@ -95,7 +95,7 @@
 </head>
 <body>
 <div class="top">
-  <h1>E36 Scanner<small>v27</small></h1>
+  <h1>E36 Scanner<small>v28</small></h1>
   <div class="pill"><span class="dot" id="dot"></span><span id="connTxt">desconectado</span></div>
 </div>
 
@@ -182,13 +182,14 @@
   <div class="card" style="margin-top:18px">
     <h2>Prueba del MAF</h2>
     <p class="hint" id="mafHelp">Compara dos MAF moviendo el conector y soplando. Contacto puesto, motor apagado y las dos bocas del MAF tapadas.</p>
-    <div class="bar"><button class="btn pri" onclick="mafToggle('nuevo')" data-need="conn" id="btnMafN">Probar el nuevo</button>
-      <button class="btn pri" onclick="mafToggle('viejo')" data-need="conn" id="btnMafV">Probar el viejo</button>
+    <div class="bar"><button class="btn pri" onclick="mafWatch()" data-need="conn" id="btnMafW">Ver voltaje en vivo</button>
+      <button class="btn" onclick="mafToggle('nuevo')" data-need="conn" id="btnMafN">Probar el nuevo</button>
+      <button class="btn" onclick="mafToggle('viejo')" data-need="conn" id="btnMafV">Probar el viejo</button>
       <button class="btn" onclick="copyText(mafText())">Copiar</button></div>
     <div class="mafnow"><b id="mafVal">–</b><span>V</span><span class="s" id="mafStep"></span></div>
     <canvas id="mafChart" width="720" height="170" role="img" aria-label="Voltaje del MAF en el tiempo, de 0 a 5 voltios"></canvas>
     <div class="maft" id="mafRows"></div>
-    <p class="hint">Es la misma lectura y la misma escala que STATUS_LMM_VOLT en Deep OBD.</p>
+    <p class="hint">Es la misma lectura y la misma escala que STATUS_LMM_VOLT en Deep OBD. El MAF de los relojes de arriba es otro dato (kg/h) y con el motor apagado no se mueve.</p>
   </div>
   <details class="card" style="margin-top:18px">
     <summary>Datos técnicos</summary>
@@ -794,12 +795,40 @@ function mafChart(rows, total){
   for (const [i, s] of MAF_ST.entries()) { x.fillStyle = i % 2 ? "#141617" : "#1b1e1f"; x.fillRect(X(t0), 0, X(s[3]), h); x.fillStyle = "#8a908d"; x.fillText(["Quieto","Mover","Golpecitos","Soplar"][i], X(t0) + 8, 28); t0 += s[3]; }
   x.strokeStyle = "#ff5a1f"; x.lineWidth = 2.5; x.beginPath(); rows.forEach((r, i) => i ? x.lineTo(X(r[0]), Y(r[2])) : x.moveTo(X(r[0]), Y(r[2]))); x.stroke();
 }
+const mafRead = async () => {
+  const r = await ds2([0x0B, 0x02, 0x0E, 0, 0, 0], 700);
+  if (r.status !== 0xA0 || r.data.length !== 2) throw new Error("respuesta no reconocida: " + hex(r.raw));
+  return mafV(r.data);
+};
+async function mafWatch(){                          // voltaje continuo, sin pasos: con el motor apagado o encendido
+  if (mafRun) { mafRun = false; return; }
+  if (modBusy) return;
+  if (live) stopLive();
+  batRun = false; mafRun = true; keepAwake(true);
+  const W = 30, c = $("mafChart"), x = c.getContext("2d"), pts = []; let mn = Infinity, mx = -Infinity, jumps = 0, last = null, silent = 0, n = 0, end = "";
+  $("btnMafW").textContent = "Detener"; $("btnMafN").disabled = $("btnMafV").disabled = true; $("mafHelp").textContent = "Preparando…";
+  await gaugeTalking();
+  const t0 = performance.now(); $("mafHelp").textContent = "Leyendo. Mueve el conector o sopla y mira si cambia.";
+  while (mafRun && tx) {
+    try {
+      const v = await mafRead(), t = (performance.now() - t0) / 1000; silent = 0; n++;
+      if (last !== null && Math.abs(v - last) > mafJump) jumps++;
+      last = v; mn = Math.min(mn, v); mx = Math.max(mx, v); pts.push([t, v]); while (pts[0][0] < t - W) pts.shift();
+      $("mafVal").textContent = mafNum(v, 2); $("mafStep").textContent = `mín ${mafNum(mn)} · máx ${mafNum(mx)} · ${jumps} salto${jumps === 1 ? "" : "s"}`;
+      const w = c.width, h = c.height, a = Math.max(0, t - W); x.fillStyle = "#141617"; x.fillRect(0, 0, w, h); x.strokeStyle = "#ff5a1f"; x.lineWidth = 2.5; x.beginPath();
+      pts.forEach((q, i) => { const X = (q[0] - a) / W * w, Y = h - 8 - Math.min(5, q[1]) / 5 * (h - 16); i ? x.lineTo(X, Y) : x.moveTo(X, Y); }); x.stroke();
+    } catch(e){ $("mafHelp").textContent = "✖ " + e.message; if (cableLost(e) && !/^No volvió/.test(e.message) || ++silent > 12) { end = "✖ " + e.message; break; } }
+    await sleep(25);
+  }
+  mafRun = false; keepAwake(false); $("btnMafW").textContent = "Ver voltaje en vivo"; $("btnMafN").disabled = $("btnMafV").disabled = !tx;
+  $("mafHelp").textContent = end || (n ? `Detenido. ${n} lecturas: de ${mafNum(mn, 2)} a ${mafNum(mx, 2)} V, ${jumps} salto${jumps === 1 ? "" : "s"}.` : "Detenido.");
+}
 async function mafTest(who){
   if (modBusy) return;
   if (live) stopLive();
   batRun = false; mafRun = true; keepAwake(true); delete mafRes[who]; mafDraw();
   const btn = $(who === "nuevo" ? "btnMafN" : "btnMafV"), other = $(who === "nuevo" ? "btnMafV" : "btnMafN"), label = btn.textContent, rows = [], total = MAF_ST.reduce((a, s) => a + s[3], 0), res = {}, begun = new Date();
-  btn.textContent = "Detener"; other.disabled = true; $("mafHelp").textContent = "Preparando…";
+  btn.textContent = "Detener"; other.disabled = $("btnMafW").disabled = true; $("mafHelp").textContent = "Preparando…";
   await gaugeTalking();
   let end = "Prueba detenida.", base = 0, silent = 0;
   out: for (const [k, name, tip, secs] of MAF_ST) {
@@ -808,8 +837,7 @@ async function mafTest(who){
       if (!mafRun || !tx) break out;
       const el = (performance.now() - t0) / 1000; $("mafStep").textContent = `${name} · ${Math.ceil(secs - el)} s`;
       try {
-        const r = await ds2([0x0B, 0x02, 0x0E, 0, 0, 0], 700); if (r.status !== 0xA0 || r.data.length !== 2) throw new Error("respuesta no reconocida: " + hex(r.raw));
-        const v = mafV(r.data); silent = 0; rows.push([base + el, name, v]); $("mafVal").textContent = mafNum(v, 2);
+        const v = await mafRead(); silent = 0; rows.push([base + el, name, v]); $("mafVal").textContent = mafNum(v, 2);
         if (el > 1) { buf.push(v); res[k] = mafStat(buf); }              // el primer segundo no cuenta: la persona está cambiando de paso
         mafChart(rows, total);
       } catch(e){ if (cableLost(e) && !/^No volvió/.test(e.message) || ++silent > 12) { end = "Se perdió la comunicación. Revisa el cable y el contacto."; break out; } }
@@ -817,7 +845,7 @@ async function mafTest(who){
     }
     base += secs; if (k === "blow") end = "Listo. Quita la llave antes de desconectar el MAF y repite con el otro.";
   }
-  mafRun = false; keepAwake(false); btn.textContent = label; btn.disabled = other.disabled = !tx; $("mafStep").textContent = ""; $("mafHelp").textContent = end;
+  mafRun = false; keepAwake(false); btn.textContent = label; btn.disabled = other.disabled = $("btnMafW").disabled = !tx; $("mafStep").textContent = ""; $("mafHelp").textContent = end;
   if (rows.length) {
     mafRes[who] = res; mafDraw();
     const all = JSON.parse(localStorage.getItem("e36logs") || "{}"); all[`maf_${who}_${begun.toISOString().slice(0, 19).replace(/[T:]/g, "-")}.csv`] = "tiempo_s,etapa,voltaje_V\n" + rows.map(r => `${r[0].toFixed(2)},${r[1]},${r[2].toFixed(3)}`).join("\n");
