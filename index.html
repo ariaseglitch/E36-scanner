@@ -95,7 +95,7 @@
 </head>
 <body>
 <div class="top">
-  <h1>E36 Scanner<small>v28</small></h1>
+  <h1>E36 Scanner<small>v29</small></h1>
   <div class="pill"><span class="dot" id="dot"></span><span id="connTxt">desconectado</span></div>
 </div>
 
@@ -349,7 +349,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 const PARAMS = [
   { id:"rpm",  name:"RPM",              unit:"rpm",    off:18, len:1, mul:40,        add:0,    dec:0, ok:[600, 6500] },
   { id:"ect",  name:"Temp. refrigerante", unit:"°C",   off:23, len:1, mul:0.75,      add:-48,  dec:0, ok:[80, 100] },
-  { id:"bat",  name:"Voltaje",              unit:"V",      off:29, len:1, mul:0.0625,    add:0,    dec:1, ok:[12.0, 14.8] },   // 0.09431 del gauge daba 21 V; 1/16 V da 13.9 V en marcha y 12.75 V apagado
+  { id:"bat",  name:"Voltaje",              unit:"V",      off:28, len:1, mul:0.09431,   add:0,    dec:1, ok:[12.0, 14.8] },   // confirmado con grabaciones: 12.3 V apagado, 9.6-10.6 al arrancar, 13.96 en marcha (13.9 en un medidor del encendedor)
   { id:"iat",  name:"Temp. admisión",   unit:"°C",     off:22, len:1, mul:0.75,      add:-48,  dec:0 },
   { id:"maf",  name:"MAF",              unit:"kg/h",   off:0,  len:2, mul:0.25,      add:0,    dec:1, le:true },   // confirmado: 13 kg/h en frío
   { id:"load", name:"Carga (?)",            unit:"ms",     off:21, len:1, mul:0.05,      add:0,    dec:2 },
