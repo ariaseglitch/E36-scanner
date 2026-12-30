@@ -5,6 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#111213">
 <title>E36 Scanner</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
 <style>
   :root { color-scheme:dark; --bg:#111213; --card:#1a1c1d; --well:#0b0c0c; --line:#2c2f30; --txt:#f1efeb; --dim:#a3a5a2; --acc:#ff5a1f; --acc-ink:#1a0700; --red:#ff5d52; --ok:#57c98a; --warn:#f0bd4a;
     --cond:"Roboto Condensed","HarmonyOS Sans Condensed","Arial Narrow",sans-serif-condensed,system-ui,sans-serif; }
@@ -95,7 +98,7 @@
 </head>
 <body>
 <div class="top">
-  <h1>E36 Scanner<small>v29</small></h1>
+  <h1>E36 Scanner<small>v30</small></h1>
   <div class="pill"><span class="dot" id="dot"></span><span id="connTxt">desconectado</span></div>
 </div>
 
@@ -153,6 +156,7 @@
     <div class="bar">
       <button class="btn pri big" id="btnUsb" onclick="connectUsb()">Conectar cable USB</button>
       <button class="btn pri big" id="btnAll" onclick="readAll()" data-need="conn" hidden>Revisar todo el carro</button>
+      <button class="btn quiet" id="btnInstall" onclick="installApp()" hidden>Instalar como app</button>
       <button class="btn quiet" id="btnSim" onclick="connectSim()">Usar simulador</button>
       <button class="btn quiet" id="btnDisc" onclick="disconnect()" disabled hidden>Desconectar</button>
     </div>
@@ -304,7 +308,8 @@
 <section class="tab" id="tab-logs">
   <div class="card">
     <h2>Grabaciones</h2>
-    <p class="hint">Se guardan en la tablet. Descárgalas para verlas en la PC o mandarlas al chat.</p>
+    <p class="hint">Se guardan en este aparato. Toca Compartir para mandarlas al chat de Claude, o descárgalas para verlas en la PC.</p>
+    <div class="bar"><button class="btn" onclick="shareAll()">Compartir reporte y últimas 5</button></div>
     <div id="logList"></div>
   </div>
 </section>
@@ -941,8 +946,22 @@ function listLogs(){
   const all = JSON.parse(localStorage.getItem("e36logs") || "{}"), names = Object.keys(all).sort().reverse();
   $("logList").innerHTML = names.length ? names.map(n => `<div class="file"><span class="name">${n}</span>
     <span class="hint">${all[n].split("\n").length - 1} filas</span>
+    <button class="btn pri" onclick="shareLog('${n}')">Compartir</button>
     <button class="btn" onclick="downloadLog('${n}')">Descargar</button>
     <button class="btn" onclick="deleteLog('${n}')">✕</button></div>`).join("") : '<p class="hint">Todavía no hay grabaciones.</p>';
+}
+async function shareFiles(files){                  // abre el menú de compartir del teléfono; si no puede, descarga
+  const f = files.map(([n, t]) => new File([t], n, { type: n.endsWith(".csv") ? "text/csv" : "text/plain" }));
+  if (navigator.canShare && navigator.canShare({ files: f })) {
+    try { await navigator.share({ files: f, title: "E36 Scanner" }); return; }
+    catch(e){ if (e.name === "AbortError") return; }
+  }
+  files.forEach(([n, t]) => downloadText(n, t)); toast("No se pudo compartir; lo descargué");
+}
+const shareLog = n => shareFiles([[n, JSON.parse(localStorage.getItem("e36logs"))[n]]]);
+function shareAll(){
+  const all = JSON.parse(localStorage.getItem("e36logs") || "{}"), when = n => (n.match(/\d{4}-\d\d-\d\d-\d\d-\d\d-\d\d/) || [""])[0];
+  return shareFiles([["reporte.txt", fullReport()], ...Object.keys(all).sort((a, b) => when(b).localeCompare(when(a))).slice(0, 5).map(n => [n, all[n]])]);
 }
 function downloadLog(n){ downloadText(n, JSON.parse(localStorage.getItem("e36logs"))[n]); }
 function deleteLog(n){ if (!confirm("¿Borrar " + n + "?")) return; const a = JSON.parse(localStorage.getItem("e36logs")); delete a[n]; localStorage.setItem("e36logs", JSON.stringify(a)); listLogs(); }
@@ -1540,6 +1559,13 @@ for (const [id, name] of Object.entries(OUTPUTS)) if (!$(id).closest(".mpanel"))
    ===================================================================== */
 function trace(s){ if (!$("traceOn").checked) return; const t = $("trace"); t.textContent = (s + "\n" + t.textContent).slice(0, 6000); }
 function log(s, cls){ trace((cls === "err" ? "✖ " : "• ") + s); }
+
+/* Instalación como app. El service worker busca siempre la versión nueva y guarda una copia para usarla sin internet. */
+let installEvt = null;
+window.addEventListener("beforeinstallprompt", e => { e.preventDefault(); installEvt = e; $("btnInstall").hidden = false; });
+window.addEventListener("appinstalled", () => { installEvt = null; $("btnInstall").hidden = true; toast("App instalada ✔"); });
+async function installApp(){ if (!installEvt) return; installEvt.prompt(); await installEvt.userChoice; installEvt = null; $("btnInstall").hidden = true; }
+if ("serviceWorker" in navigator && location.protocol.startsWith("http")) navigator.serviceWorker.register("sw.js", { updateViaCache:"none" }).catch(() => {});
 </script>
 </body>
 </html>
